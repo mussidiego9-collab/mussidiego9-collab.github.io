@@ -1,6 +1,9 @@
 // Barbatos Atelier — interfaccia. JavaScript semplice, nessuna libreria.
 import { CLOUD, esci, statoRete, sincronizzaOra } from './cloud.js';
 import { COLORI, PRODOTTI, CASA, METODI, FASI, ANTIPANICO, FIGURE, consiglia, passi, giaMontato } from './guida.js';
+import { icoSez, icoProdotto, iconaProdotto, icoOggetto } from './icone.js';
+import { aggiornaMenu } from './menu.js';
+import { FAQ, cerca as cercaGuida } from './chiedi.js';
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -8,14 +11,14 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 const eur = n => (+n || 0).toLocaleString('it-IT', { style: 'currency', currency: 'EUR' });
 const money = (n, v) => v === 'EUR' ? eur(n) : `${(+n).toLocaleString('it-IT')} ${v === 'JPY' ? '¥' : esc(v)}`;
 const dataIt = d => d ? new Date(d + 'T12:00').toLocaleDateString('it-IT', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
-const APP_VER = '0.6.0';
+const APP_VER = '0.7.0';
 const NOVITA = [
-  'PC e telefono usano lo stesso archivio: ogni modifica arriva sull\'altro da sola in pochi secondi.',
-  'Foto salvate nel cloud e ricerca automatica: scegli la foto giusta tra quelle trovate.',
-  'Inquadra la foto: trascina per centrarla, ingrandisci o rimpicciolisci.',
-  'Sul telefono: menu in basso, pulsante ＋ per caricare fatture e aggiungere materiali o kit.',
-  'Magazzino con ricerca: in negozio scrivi il codice o il nome e vedi subito se ce l\'hai già.',
-];
+  'Nuova Home: il kit in evidenza con il pulsante "Riprendi da qui" che ti porta dritto allo step dove eri rimasto.',
+  'Menu a tendina con un\'icona per ogni sezione, al posto della barra in basso.',
+  'Chiedi alla guida: negli step scrivi un dubbio (es. "prima delle decal devo dare il lucido?") e ti porto alla risposta.',
+  'Lista desideri per kit e attrezzi: cerca nei negozi, incolla il link e confronta prezzo e spedizione.',
+  'Magazzino con le icone: pennarelli e panel liner col loro colore vero e il codice.',
+]
 const RIDOTTO = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 export const STATI = [
@@ -122,6 +125,7 @@ function openKit(id) {
     <div class="hero brk" ${k.immagine ? `data-inquadra="${esc(k.id)}" title="Tocca per inquadrare la foto"` : `data-cercafoto="${esc(k.id)}" title="Tocca per trovare la foto"`}>${kitImg(k)}${k.immagine ? '' : '<span class="nofoto">🔍 Trova la foto</span>'}</div>
     <div class="row">
       <a class="btn pri" href="#/guida/${esc(k.id)}">${k.tipo === 'figure' ? 'Consigli di cura' : 'Apri la guida di montaggio'} →</a>
+      <button class="btn small" data-evidenza="${esc(k.id)}">${DB.home?.kit === k.id ? '✓ In evidenza nella Home' : '📌 Metti in evidenza nella Home'}</button>
       ${o ? `<span class="muted">Da <b>${esc(negozio(o.negozio_id).nome)}</b> il ${dataIt(o.data)}${prezzo != null ? ' · ' + eur(prezzo) : ''}</span>` : ''}</div>
     <h2>Foto</h2>
     <div class="row">
@@ -386,7 +390,7 @@ function viewGuida(id) {
     body = `<p class="lead">Qualcosa è andato storto? Respira: quasi tutto si sistema. Clicca il problema.</p>
     <div class="panico">${lista.map((a, n) => `<details class="pan brk" style="--i:${n}"><summary><span class="warn">!</span>${esc(a.titolo)}</summary><p>${esc(a.soluzione)}</p>${a.attrezzi.length ? `<div class="chips">${a.attrezzi.map(chip).join('')}</div>` : ''}</details>`).join('')}</div>`;
   }
-  return head(ring) + `<nav class="tabs">${tabs.map(([id, n, l]) => `<button class="${TAB === id ? 'on' : ''}" data-tab="${id}"><span>${n}</span>${l}</button>`).join('')}</nav><div class="tabbody">${body}</div>`;
+  return head(ring) + `<button class="askfab" data-chiedikit="${esc(k.id)}" aria-label="Chiedi alla guida">${icoSez('aiuto', 22)}<span>Chiedi</span></button><nav class="tabs">${tabs.map(([id, n, l]) => `<button class="${TAB === id ? 'on' : ''}" data-tab="${id}"><span>${n}</span>${l}</button>`).join('')}</nav><div class="tabbody">${body}</div>`;
 }
 
 async function salvaGuida(k, guida) {
@@ -497,18 +501,23 @@ function viewOrdini() {
 
 // ---------- MATERIALI ----------
 let CERCA_MAT = '';
+// I set (confezioni) non si mostrano: in magazzino ci sono i pennarelli singoli
+const magazzino = () => DB.prodotti.filter(p => p.categoria !== 'Set');
+const ORDINE_CAT = ['Panel liner', 'Marker', 'Top coat', 'Decal', 'Colla', 'Diluente', 'Levigatura', 'Consumabili', 'Pennelli', 'Attrezzi'];
 const NON_SI_CONSUMA = ['Attrezzi', 'Pennelli', 'Set'];
 function listaMateriali() {
   const q = norm(CERCA_MAT);
   const trova = p => !q || [p.nome, p.codice, p.marca, p.categoria, p.note].some(v => norm(v).includes(q));
-  const prodotti = DB.prodotti.filter(trova);
+  const prodotti = magazzino().filter(trova);
   if (!prodotti.length) return `<div class="empty">${CERCA_MAT ? `Nel magazzino non c'è niente che corrisponda a "<b>${esc(CERCA_MAT)}</b>": <b>non ce l'hai</b>.` : 'Il magazzino è vuoto.'}</div>`;
   const cats = {};
   prodotti.forEach(p => (cats[p.categoria || 'Altro'] ||= []).push(p));
-  return Object.keys(cats).sort((a, b) => (a === 'Set') - (b === 'Set') || a.localeCompare(b)).map(c => `<h2>${esc(c)} <span class="muted">${cats[c].length}</span></h2>
+  const pos = c => { const i = ORDINE_CAT.indexOf(c); return i < 0 ? 99 : i; };
+  return Object.keys(cats).sort((a, b) => pos(a) - pos(b) || a.localeCompare(b)).map(c => `<h2>${esc(c)} <span class="muted">${cats[c].length}</span></h2>
     <div class="mlist">${cats[c].sort((a, b) => a.nome.localeCompare(b.nome)).map(p => {
       const arr = inArrivo(p), consumo = !NON_SI_CONSUMA.includes(p.categoria);
       return `<div class="mitem brk ${p.livello === 'finito' ? 'fin' : ''}">
+        <span class="mtile" aria-hidden="true">${icoProdotto(p, 26)}</span>
         <div class="mtxt"><b>${esc(p.nome)}</b>
           <div class="muted small">${[p.codice && `<span class="mono">${esc(p.codice)}</span>`, esc(p.marca), p.note && esc(p.note)].filter(Boolean).join(' · ')}${arr ? ' · <span class="warnt">in arrivo</span>' : ''}</div></div>
         <div class="mact">
@@ -518,9 +527,9 @@ function listaMateriali() {
         </div></div>`; }).join('')}</div>`).join('');
 }
 function viewMateriali() {
-  const daRicomprare = DB.prodotti.filter(p => p.livello === 'basso' || p.livello === 'finito');
+  const tutti = magazzino(), daRicomprare = tutti.filter(p => p.livello === 'basso' || p.livello === 'finito');
   return `${titolo('SYS·04 / MAGAZZINO', 'MAGAZZINO', '', 'Colle, marker, liquidi e attrezzi che hai. In negozio cerca qui il nome o il codice: vedi subito se ce l\'hai già.')}
-  <div class="tiles">${tile('Prodotti diversi', DB.prodotti.length)}${tile('Pezzi totali', DB.prodotti.reduce((a, p) => a + (+p.qta_totale || 0), 0))}${tile('Da ricomprare', daRicomprare.length)}</div>
+  <div class="tiles">${tile('Prodotti diversi', tutti.length)}${tile('Pezzi totali', tutti.reduce((a, p) => a + (+p.qta_totale || 0), 0))}${tile('Da ricomprare', daRicomprare.length)}</div>
   <div class="cerca brk"><span>⌕</span><input id="cercamat" type="search" placeholder="Cerca: es. GM302, colla, top coat…" value="${esc(CERCA_MAT)}" autocomplete="off" enterkeyhint="search"></div>
   <div class="row"><button class="btn small" data-addprod>＋ Aggiungi un materiale</button><a class="btn small" href="/fatture/fatture.html">📄 Carica una fattura</a><a class="btn small" href="#/spesa">🛒 Cosa mi manca</a></div>
   <div id="matlista">${listaMateriali()}</div>`;
@@ -570,9 +579,176 @@ function viewSpese() {
   </tbody></table></div>`;
 }
 
+// ---------- HOME ----------
+// Kit in evidenza: quello scelto da te, altrimenti quello su cui stai lavorando
+function kitInEvidenza() {
+  const scelto = DB.home?.kit && DB.kit.find(k => k.id === DB.home.kit);
+  if (scelto) return scelto;
+  const lavori = DB.kit.filter(k => k.tipo !== 'figure' && !['in_arrivo', 'top_coat'].includes(k.stato));
+  return lavori.sort((a, b) => statoIdx(b.stato) - statoIdx(a.stato))[0] || DB.kit.find(k => k.tipo !== 'figure') || null;
+}
+// Il prossimo step da fare di un kit
+function prossimoPasso(k) {
+  if (!k || k.tipo === 'figure') return null;
+  const metodo = k.guida?.metodo || consiglia(k).metodo, fatti = new Set(k.guida?.fatti || []);
+  const p = passi(k, metodo).find(x => !fatti.has(x.id));
+  return p ? { ...p, faseNome: FASI.find(f => f.id === p.fase)?.nome } : null;
+}
+function viewHome() {
+  const k = kitInEvidenza(), pr = k && progresso(k), nx = prossimoPasso(k), o = k && ordineDi(k), i = k ? statoIdx(k.stato) : -1;
+  const attivi = DB.kit.filter(x => x.tipo !== 'figure' && x.stato !== 'top_coat');
+  const daComprare = fabbisogno(attivi).filter(x => !x.ok).length;
+  const arrivo = DB.kit.filter(x => x.stato === 'in_arrivo').length + DB.ordini.filter(x => x.stato === 'in_arrivo' && !DB.kit.some(y => y.ordine_id === x.id)).length;
+  const ora = new Date().getHours(), saluto = ora < 6 ? 'Buonanotte' : ora < 13 ? 'Buongiorno' : ora < 18 ? 'Buon pomeriggio' : 'Buonasera';
+  const card = !k ? `<section class="evid brk"><div class="ev-lab">${icoSez('hangar', 14)} KIT IN EVIDENZA</div>
+      <p class="lead">Non hai ancora kit nell'hangar. Carica una fattura o aggiungine uno a mano.</p><div class="row"><button class="btn pri" data-fab>＋ Aggiungi</button></div></section>`
+    : `<section class="evid brk">
+      <div class="ev-top"><span class="ev-lab"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M9 4h6l-1 6 3 3H7l3-3z"/><path d="M12 13v7"/></svg> KIT IN EVIDENZA</span><button class="linkbtn" data-scegliev>Cambia</button></div>
+      <div class="ev-kit"><a class="ev-img" href="#/hangar/${esc(k.id)}">${kitImg(k)}</a>
+        <div class="ev-info"><div class="ev-nome">${esc(k.nome)}</div><div class="muted small">${esc([k.marca, k.scala, nomeStato(k)].filter(Boolean).join(' · '))}</div>
+        ${k.tipo === 'figure' ? '' : `<div class="ev-track">${STATI.slice(2).map((s, j) => `<i class="${j + 2 <= i ? 'on' : ''}" title="${esc(s.nome)}"></i>`).join('')}</div>`}</div></div>
+      ${k.stato === 'in_arrivo' ? `<div class="ev-next"><span class="k">IN ARRIVO</span><b>${o?.arrivo_previsto ? 'Previsto per il ' + dataIt(o.arrivo_previsto) : 'Ancora in viaggio'}</b><span class="muted small">Intanto puoi preparare la guida e la lista della spesa.</span></div>` : ''}
+      ${nx ? `<div class="ev-next"><span class="k">PROSSIMO STEP · ${esc((nx.faseNome || '').toUpperCase())}${pr ? ` · ${pr.fatti}/${pr.totale}` : ''}</span><b>${esc(nx.titolo)}</b></div>
+        <a class="btn pri big" href="#/guida/${esc(k.id)}/step/${esc(nx.id)}">Riprendi da qui →</a>`
+      : k.tipo === 'figure' ? `<a class="btn big" href="#/guida/${esc(k.id)}">Consigli di cura →</a>`
+      : `<div class="ev-next"><span class="k">COMPLETATO</span><b>Tutti gli step sono fatti. Bel lavoro!</b></div><a class="btn big" href="#/guida/${esc(k.id)}">Apri la guida →</a>`}
+    </section>`;
+  return `<section class="home">
+    <div class="home-hero" aria-hidden="true"><img src="/img/hero-linee.webp" alt="" decoding="async"></div>
+    <div class="home-saluto"><span>SYS·00 / PLANCIA</span><b>${saluto}${DB.meta?.nome ? ', ' + esc(DB.meta.nome) : ''}</b></div>
+    ${card}
+    <div class="home-stat">
+      <a class="hs brk" href="#/hangar"><b>${arrivo}</b><span>in arrivo</span></a>
+      <a class="hs brk" href="#/spesa"><b>${daComprare}</b><span>da comprare</span></a>
+      <a class="hs brk" href="#/desideri"><b>${(DB.desideri || []).length}</b><span>nei desideri</span></a>
+    </div></section>`;
+}
+function openScegliEvidenza() {
+  const cur = kitInEvidenza()?.id;
+  openDrawer(`<button class="btn small x" data-close>Chiudi ✕</button><div class="code">HOME</div><h1><b>Kit in evidenza</b></h1>
+    <p class="sub">Scegli il kit da tenere in prima pagina: con "Riprendi da qui" torni subito allo step dove eri rimasto.</p>
+    <div class="scegli">${DB.kit.map(k => `<button class="sk brk ${k.id === cur ? 'on' : ''}" data-evidenza="${esc(k.id)}"><span class="sk-img">${kitImg(k)}</span><span><b>${esc(k.nome)}</b><small>${esc(nomeStato(k) || '')}</small></span>${k.id === cur ? '<span class="sk-ok">✓</span>' : ''}</button>`).join('')}</div>`);
+}
+
+// ---------- CHIEDI ALLA GUIDA ----------
+const md = t => esc(t).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>');
+let CHAT = { kit: null, msg: [] };
+function rispostaHtml(r, k, metodo) {
+  const ids = new Set(passi(k, metodo).map(p => p.id));
+  const vai = (passo, tab, testo) => passo && ids.has(passo) ? `<a class="vai" href="#/guida/${esc(k.id)}/step/${esc(passo)}">Vai allo step: <b>${esc(testo)}</b><span>→</span></a>`
+    : tab ? `<a class="vai" href="#/guida/${esc(k.id)}/${tab}">Apri la scheda <b>${{ colori: 'Colori', metodo: 'Metodo', panico: 'Anti-panico', step: 'Step' }[tab]}</b><span>→</span></a>` : '';
+  if (r.tipo === 'faq') { const p = r.f.passo && passi(k, metodo).find(x => x.id === r.f.passo); return `${md(r.f.a)}${vai(r.f.passo, r.f.tab || (r.f.passo ? 'step' : ''), p?.titolo || '')}`; }
+  if (r.tipo === 'passo') return `<b>${esc(r.s.titolo)}</b><br>${esc(r.s.testo)}${vai(r.s.id, 'step', r.s.titolo)}`;
+  return `<b>${esc(r.a.titolo)}</b><br>${esc(r.a.soluzione)}${vai(null, 'panico')}`;
+}
+function chiedi(testo) {
+  const k = DB.kit.find(x => x.id === CHAT.kit); if (!k || !testo.trim()) return;
+  const metodo = k.guida?.metodo || consiglia(k).metodo, r = cercaGuida(testo, k, metodo);
+  CHAT.msg.push({ io: true, t: esc(testo.trim()) });
+  if (!r.length) CHAT.msg.push({ t: 'Non ho trovato una risposta nella guida. Prova con parole più semplici (es. "decal", "spray", "sbavatura") oppure tocca una delle domande qui sotto.' });
+  else {
+    CHAT.msg.push({ t: rispostaHtml(r[0], k, metodo) });
+    if (r.length > 1) CHAT.msg.push({ altri: r.slice(1, 3).map(x => x.f?.q || x.s?.titolo || x.a?.titolo) });
+  }
+  disegnaChat();
+}
+function disegnaChat() {
+  const box = $('#chatmsg'); if (!box) return;
+  box.innerHTML = CHAT.msg.map(m => m.io ? `<div class="cb io">${m.t}</div>`
+    : m.altri ? `<div class="cb altri"><span class="muted small">Forse cercavi anche:</span>${m.altri.map(a => `<button class="chipq" data-chiedi="${esc(a)}">${esc(a)}</button>`).join('')}</div>`
+    : `<div class="cb lui"><img src="/logo.svg" alt="" class="cb-av"><div>${m.t}</div></div>`).join('')
+    || `<div class="cb lui"><img src="/logo.svg" alt="" class="cb-av"><div>Ciao! Scrivimi un dubbio su questo kit, oppure tocca una domanda qui sotto. Rispondo con la guida dell'app, anche senza internet.</div></div>`;
+  box.scrollTop = box.scrollHeight;
+}
+function openChiedi(id) {
+  if (CHAT.kit !== id) CHAT = { kit: id, msg: [] };
+  openDrawer(`<button class="btn small x" data-close>Chiudi ✕</button>
+    <div class="chat-tit">${icoSez('aiuto', 24)}<div><h1><b>Chiedi alla guida</b></h1><div class="muted small">Risponde la guida dell'app, anche senza internet</div></div></div>
+    <div class="chatmsg" id="chatmsg" aria-live="polite"></div>
+    <div class="code" style="margin-top:12px">DOMANDE FREQUENTI</div>
+    <div class="chipsq">${FAQ.slice(0, 6).map(f => `<button class="chipq" data-chiedi="${esc(f.q)}">${esc(f.q)}</button>`).join('')}</div>
+    <form class="chatform" id="chatform"><input name="q" placeholder="Scrivi la tua domanda…" autocomplete="off" enterkeyhint="send" aria-label="La tua domanda"><button aria-label="Chiedi">↑</button></form>`);
+  $('.sheet').classList.add('chat');
+  disegnaChat();
+  $('#chatform').onsubmit = e => { e.preventDefault(); const q = e.target.q.value; e.target.q.value = ''; chiedi(q); };
+}
+
+// ---------- LISTA DESIDERI ----------
+const NEGOZI_DES = [
+  { nome: 'Dominiox', dom: 'dominiox', paese: 'IT', cerca: q => `https://www.google.com/search?q=${q}+site%3Adominiox.com` },
+  { nome: 'Amazon.it', dom: 'amazon.it', paese: 'IT', cerca: q => `https://www.amazon.it/s?k=${q}` },
+  { nome: '1001hobbies', dom: '1001hobbies', paese: 'FR', cerca: q => `https://www.google.com/search?q=${q}+site%3A1001hobbies.it` },
+  { nome: 'Super-Hobby', dom: 'super-hobby', paese: 'PL', cerca: q => `https://www.google.com/search?q=${q}+site%3Asuper-hobby.it` },
+  { nome: 'Google Shopping', dom: '', paese: '', cerca: q => `https://www.google.com/search?tbm=shop&gl=it&hl=it&q=${q}` },
+];
+const negozioDaLink = u => { try { const h = new URL(u).hostname.replace(/^www\./, ''); const n = NEGOZI_DES.find(x => x.dom && h.includes(x.dom)); return n ? n.nome : h; } catch { return 'Negozio'; } };
+let DES_TAB = 'kit', DES_APERTO = null;
+const DISP = { si: ['●', 'Disponibile', ''], no: ['○', 'Esaurito', 'esaurito'], preordine: ['◐', 'Preordine', ''] };
+const prezzoTxt = (v, val) => v == null ? '—' : val && val !== 'EUR' ? `${(+v).toLocaleString('it-IT')} ${esc(val)}` : eur(v);
+const totaleOff = o => o.prezzo == null || (o.valuta && o.valuta !== 'EUR') ? null : +o.prezzo + (+o.spedizione || 0);
+function migliore(d) {
+  const ok = (d.offerte || []).filter(o => o.disponibile !== 'no' && totaleOff(o) != null);
+  return ok.sort((a, b) => totaleOff(a) - totaleOff(b))[0] || null;
+}
+function icoDesiderio(d) { return d.tipo === 'kit' ? icoSez('hangar', 26) : icoOggetto(iconaProdotto({ nome: d.nome, categoria: 'Attrezzi' }).k, 26); }
+function viewDesideri() {
+  const tutti = DB.desideri || [], lista = tutti.filter(d => d.tipo === DES_TAB);
+  const cnt = t => tutti.filter(d => d.tipo === t).length;
+  return `${titolo('SYS·06 / DESIDERI', 'LISTA', 'DESIDERI', 'Kit e attrezzi che vuoi comprare. Cerca nei negozi, incolla il link della pagina e confronto io prezzo, spedizione e disponibilità.')}
+  <div class="seg2"><button class="${DES_TAB === 'kit' ? 'on' : ''}" data-destab="kit">Kit · ${cnt('kit')}</button><button class="${DES_TAB === 'attrezzo' ? 'on' : ''}" data-destab="attrezzo">Attrezzi · ${cnt('attrezzo')}</button></div>
+  <div class="deslist">${lista.map((d, n) => desCard(d, n)).join('') || `<div class="empty">Nessun ${DES_TAB === 'kit' ? 'kit' : 'attrezzo'} nella lista. Aggiungine uno qui sotto.</div>`}</div>
+  <button class="desadd brk" data-desnuovo><b>＋ Aggiungi un desiderio</b><small>Scrivi il nome: ti apro la ricerca nei negozi. Poi incolli il link e il prezzo si legge da solo.</small></button>`;
+}
+function desCard(d, n) {
+  const best = migliore(d), aperto = DES_APERTO === d.id || (DES_APERTO == null && n === 0);
+  const q = encodeURIComponent(d.nome);
+  return `<article class="des brk ${aperto ? 'open' : ''}" style="--i:${n}">
+    <button class="des-head" data-desapri="${esc(d.id)}" aria-expanded="${aperto}"><span class="mtile">${icoDesiderio(d)}</span>
+      <span class="des-t"><b>${esc(d.nome)}</b><small>${(d.offerte || []).length ? `${d.offerte.length} ${d.offerte.length === 1 ? 'negozio' : 'negozi'}${best ? ' · da ' + eur(totaleOff(best)) + ' spedito' : ''}` : 'Nessun negozio ancora'}${d.note ? ' · ' + esc(d.note) : ''}</small></span><span class="chev">›</span></button>
+    ${aperto ? `<div class="des-body">
+      ${best ? `<div class="best">Miglior prezzo: <b>${esc(best.negozio)}</b> · ${eur(totaleOff(best))} spedito</div>` : ''}
+      ${(d.offerte || []).length ? `<div class="offs"><div class="off h"><span>NEGOZIO</span><span>PREZZO</span><span>SPED.</span><span>TOTALE</span><span></span></div>
+        ${d.offerte.map(o => { const t = totaleOff(o), ds = DISP[o.disponibile];
+          return `<div class="off ${best && o.id === best.id ? 'migl' : ''} ${o.disponibile === 'no' ? 'no' : ''}">
+          <span class="on2"><a href="${esc(o.url)}" target="_blank" rel="noopener">${esc(o.negozio)} ↗</a><small class="${ds?.[2] || ''}">${ds ? ds[0] + ' ' + ds[1] : '? Disponibilità da verificare'}</small></span>
+          <span><input class="mini-in" inputmode="decimal" value="${o.prezzo == null ? '' : (+o.prezzo).toFixed(2).replace('.', ',')}" placeholder="€" data-offprezzo="${esc(o.id)}" data-des="${esc(d.id)}" aria-label="Prezzo"></span>
+          <span><input class="mini-in" inputmode="decimal" value="${o.spedizione == null || o.spedizione === '' ? '' : (+o.spedizione).toFixed(2).replace('.', ',')}" placeholder="€" data-offsped="${esc(o.id)}" data-des="${esc(d.id)}" aria-label="Spedizione"></span>
+          <span class="tot">${t == null ? (o.valuta && o.valuta !== 'EUR' ? prezzoTxt(o.prezzo, o.valuta) : '—') : eur(t)}</span>
+          <button class="x2" data-offdel="${esc(o.id)}" data-des="${esc(d.id)}" aria-label="Togli questo negozio">✕</button></div>`; }).join('')}</div>
+        <div class="muted small">${d.offerte.some(o => o.aggiornato) ? 'Prezzi letti il ' + new Date(Math.max(...d.offerte.map(o => Date.parse(o.aggiornato || 0) || 0))).toLocaleString('it-IT', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) + '. ' : ''}La spedizione la scrivi tu una volta: per lo stesso negozio la ricordo.</div>` : ''}
+      <div class="des-cerca"><span class="code">CERCA NEI NEGOZI</span><div class="shops">${NEGOZI_DES.map(s => `<a class="btn small" target="_blank" rel="noopener" href="${s.cerca(q)}">${esc(s.nome)}${s.paese ? ` <span class="muted">${s.paese}</span>` : ''} ↗</a>`).join('')}</div></div>
+      <form class="row deslink" data-deslink="${esc(d.id)}"><input class="inl wide" name="url" type="url" placeholder="Incolla qui il link della pagina del prodotto" required><button class="btn small pri">Aggiungi</button></form>
+      <div class="row"><button class="btn small" data-desaggiorna="${esc(d.id)}" ${(d.offerte || []).length ? '' : 'disabled'}>↻ Aggiorna prezzi</button><button class="btn small" data-desmod="${esc(d.id)}">✎ Modifica</button><span style="flex:1"></span><button class="btn small danger" data-desdel="${esc(d.id)}">Togli dalla lista</button></div>
+    </div>` : ''}</article>`;
+}
+function openDesiderio(id) {
+  const d = id ? DB.desideri.find(x => x.id === id) : { nome: '', tipo: DES_TAB, note: '' };
+  openDrawer(`<button class="btn small x" data-close>Chiudi ✕</button><div class="code">DESIDERI</div><h1><b>${id ? 'Modifica' : 'Nuovo desiderio'}</b></h1>
+    <form class="form" id="desform">
+      <label class="w">Cosa vuoi comprare *<input name="nome" required value="${esc(d.nome)}" placeholder="Es. MG Barbatos 1/100 oppure GodHand SPN-120"></label>
+      <label>Tipo<select name="tipo"><option value="kit" ${d.tipo === 'kit' ? 'selected' : ''}>Kit</option><option value="attrezzo" ${d.tipo === 'attrezzo' ? 'selected' : ''}>Attrezzo o materiale</option></select></label>
+      <label class="w">Note<input name="note" value="${esc(d.note)}" placeholder="Es. per il compleanno, versione con le decal"></label>
+      <div class="row w"><button class="btn pri">${id ? 'Salva' : 'Aggiungi alla lista'}</button></div></form>`);
+  $('#desform').onsubmit = async e => {
+    e.preventDefault(); const b = Object.fromEntries(new FormData(e.target));
+    try {
+      const r = id ? await api('desideri/' + id, { method: 'PATCH', body: b }) : await api('desideri', { method: 'POST', body: b });
+      DES_TAB = r.tipo; DES_APERTO = r.id; await reload(); closeDrawer();
+      if (!location.hash.startsWith('#/desideri')) location.hash = '#/desideri'; else render(false);
+      toast(id ? 'Salvato' : 'Aggiunto: ora cercalo nei negozi');
+    } catch (err) { toast(err.message); }
+  };
+}
+async function leggiOfferta(url, vecchia = {}) {
+  const r = await api('desideri-prezzo', { method: 'POST', body: { url } });
+  return { ...vecchia, prezzo: r.prezzo ?? vecchia.prezzo ?? null, valuta: r.valuta || vecchia.valuta || 'EUR', disponibile: r.disponibile || vecchia.disponibile || null, titolo: r.titolo || vecchia.titolo || '', aggiornato: new Date().toISOString() };
+}
+async function salvaOfferte(d, offerte) { await api('desideri/' + d.id, { method: 'PATCH', body: { offerte } }); await reload(); DES_APERTO = d.id; render(false); }
+const spedizioneNota = negozio => { for (const d of DB.desideri || []) for (const o of d.offerte || []) if (o.negozio === negozio && o.spedizione != null && o.spedizione !== '') return o.spedizione; return null; };
+
 // ---------- Navigazione e animazioni ----------
 function openDrawer(html) { const d = $('#drawer'); d.innerHTML = `<div class="sheet">${html}</div>`; d.hidden = false; }
-function closeDrawer() { $('#drawer').hidden = true; if (/^#\/hangar\/./.test(location.hash)) history.replaceState(null, '', '#/hangar'); }
+function closeDrawer() { $('#drawer').hidden = true; if (/^#\/hangar\/./.test(location.hash)) history.replaceState(null, '', '#/hangar'); if (location.hash === '#/account') history.replaceState(null, '', '#/home'); }
 
 function countUp() {
   if (RIDOTTO) return;
@@ -585,30 +761,55 @@ function countUp() {
 }
 
 function render(anim = true) {
-  const parts = (location.hash.slice(2) || 'hangar').split('/');
+  const parts = (location.hash.slice(2) || 'home').split('/');
   const v = parts[0];
   if (v === 'guida' && parts[2]) TAB = parts[2];
-  const views = { hangar: viewHangar, spesa: viewSpesa, ordini: viewOrdini, materiali: viewMateriali, spese: viewSpese, guida: () => parts[1] ? viewGuida(decodeURIComponent(parts[1])) : viewGuidaIndice() };
+  const views = { home: viewHome, account: viewHome, desideri: viewDesideri, hangar: viewHangar, spesa: viewSpesa, ordini: viewOrdini, materiali: viewMateriali, spese: viewSpese, guida: () => parts[1] ? viewGuida(decodeURIComponent(parts[1])) : viewGuidaIndice() };
   const openOrders = $$('details.order[open]').map(d => d.dataset.oid);
   const app = $('#app');
-  app.innerHTML = (views[v] || viewHangar)();
+  app.innerHTML = (views[v] || viewHome)();
+  document.body.dataset.vista = views[v] ? v : 'home';
   app.classList.toggle('enter', anim && !RIDOTTO);
   if (anim && !RIDOTTO) { void app.offsetWidth; countUp(); }
   $$('details.order').forEach(d => { if (openOrders.includes(d.dataset.oid)) d.open = true; });
-  const gruppo = { ordini: 'acquisti', spese: 'acquisti' }[v] || v;
-  $$('#nav a').forEach(a => a.classList.toggle('on', a.dataset.v === gruppo));
+  aggiornaMenu();
   if (v === 'hangar' && parts[1] && $('#drawer').hidden) openKit(decodeURIComponent(parts[1]));
+  if (v === 'account' && $('#drawer').hidden) openTelefono();
+  // "Riprendi da qui" e "Vai allo step": apro la fase giusta e porto lo step al centro
+  if (v === 'guida' && parts[2] === 'step' && parts[3]) {
+    const b = $(`[data-passo="${CSS.escape(decodeURIComponent(parts[3]))}"]`);
+    if (b) { const d = b.closest('details'); if (d) d.open = true; const li = b.closest('.pstep');
+      setTimeout(() => { li.scrollIntoView({ behavior: RIDOTTO ? 'auto' : 'smooth', block: 'center' }); li.classList.add('flash', 'qui'); }, anim ? 350 : 0); }
+  }
 }
 
 document.addEventListener('click', async e => {
   if (e.target.id === 'drawer') return closeDrawer();
-  const t = e.target.closest('[data-cercafoto],[data-inquadra],[data-account],[data-fab],[data-syncora],[data-qta],[data-editprod],[data-addlista],[data-installa],[data-esci],[data-esporta],[data-spesakit],[data-comprato],[data-ricomprato],[data-delvoce],[data-telefono],[data-addprod],[data-kit],[data-add],[data-close],[data-liv],[data-consegnato],[data-inarrivo],[data-tab],[data-metodo],[data-passo],[data-stop]');
+  const t = e.target.closest('[data-scegliev],[data-evidenza],[data-chiedikit],[data-chiedi],[data-destab],[data-desapri],[data-desnuovo],[data-desmod],[data-desdel],[data-desaggiorna],[data-offdel],[data-cercafoto],[data-inquadra],[data-account],[data-fab],[data-syncora],[data-qta],[data-editprod],[data-addlista],[data-installa],[data-esci],[data-esporta],[data-spesakit],[data-comprato],[data-ricomprato],[data-delvoce],[data-telefono],[data-addprod],[data-kit],[data-add],[data-close],[data-liv],[data-consegnato],[data-inarrivo],[data-tab],[data-metodo],[data-passo],[data-stop]');
   if (!t) return;
   if ('stop' in t.dataset) return; // link dentro una card
   try {
     if (t.dataset.cercafoto) { e.stopPropagation(); return openFotoCerca(t.dataset.cercafoto); }
     if (t.dataset.inquadra) return openInquadra(t.dataset.inquadra);
-    if ('account' in t.dataset) return openTelefono();
+    if ('account' in t.dataset) { e.preventDefault(); return openTelefono(); }
+    if ('scegliev' in t.dataset) return openScegliEvidenza();
+    if (t.dataset.evidenza) { await api('home', { method: 'PUT', body: { kit: t.dataset.evidenza } }); await reload(); closeDrawer();
+      if (location.hash.startsWith('#/home') || !location.hash) render(false); toast('Kit in evidenza nella Home'); return; }
+    if (t.dataset.chiedikit) return openChiedi(t.dataset.chiedikit);
+    if (t.dataset.chiedi) return chiedi(t.dataset.chiedi);
+    if (t.dataset.destab) { DES_TAB = t.dataset.destab; DES_APERTO = null; return render(false); }
+    if (t.dataset.desapri) { const a = t.getAttribute('aria-expanded') === 'true'; DES_APERTO = a ? '' : t.dataset.desapri; return render(false); }
+    if ('desnuovo' in t.dataset) return openDesiderio();
+    if (t.dataset.desmod) return openDesiderio(t.dataset.desmod);
+    if (t.dataset.desdel) { const d = DB.desideri.find(x => x.id === t.dataset.desdel); if (!confirm(`Togliere "${d.nome}" dalla lista desideri?`)) return;
+      await api('desideri/' + d.id, { method: 'DELETE' }); await reload(); render(false); return toast('Tolto dalla lista'); }
+    if (t.dataset.offdel) { const d = DB.desideri.find(x => x.id === t.dataset.des); return salvaOfferte(d, d.offerte.filter(o => o.id !== t.dataset.offdel)); }
+    if (t.dataset.desaggiorna) {
+      const d = DB.desideri.find(x => x.id === t.dataset.desaggiorna); t.disabled = true; t.textContent = 'Leggo i prezzi…';
+      let errori = 0; const nuove = [];
+      for (const o of d.offerte) { try { nuove.push(await leggiOfferta(o.url, o)); } catch { errori++; nuove.push(o); } }
+      await salvaOfferte(d, nuove); return toast(errori ? `Aggiornati ${nuove.length - errori} su ${nuove.length}: alcuni siti non si lasciano leggere` : 'Prezzi aggiornati');
+    }
     if ('fab' in t.dataset) return openAggiungi();
     if ('syncora' in t.dataset) { t.disabled = true; t.textContent = 'Sincronizzo…'; await sincronizzaOra(); return openTelefono(); }
     if (t.dataset.qta) { const p = DB.prodotti.find(x => x.id === t.dataset.p); const q = Math.max(0, (+p.qta_totale || 0) + +t.dataset.qta);
@@ -647,6 +848,17 @@ document.addEventListener('click', async e => {
   } catch (err) { toast(err.message); }
 });
 document.addEventListener('submit', async e => {
+  if (e.target.dataset.deslink) {
+    e.preventDefault(); const f = e.target, d = DB.desideri.find(x => x.id === f.dataset.deslink), url = f.url.value.trim();
+    if (d.offerte?.some(o => o.url === url)) return toast('Questo link c\'è già');
+    const negozio = negozioDaLink(url), btn = f.querySelector('button'); btn.disabled = true; btn.textContent = 'Leggo…';
+    let o = { id: 'o' + Date.now().toString(36), url, negozio, prezzo: null, valuta: 'EUR', spedizione: spedizioneNota(negozio), disponibile: null, titolo: '', aggiornato: null }, ok = true;
+    try { o = await leggiOfferta(url, o); } catch (err) { ok = false; toast(err.message + ' · scrivi tu il prezzo'); }
+    if (ok && o.prezzo == null) toast('Pagina letta, ma il prezzo non c\'è: scrivilo tu');
+    else if (ok) toast(`${negozio}: ${prezzoTxt(o.prezzo, o.valuta)}${o.spedizione == null ? ' · scrivi la spedizione' : ''}`);
+    await salvaOfferte(d, [...(d.offerte || []), o]);
+    return;
+  }
   if (e.target.id !== 'nuovavoce') return; e.preventDefault();
   const t = e.target.t.value.trim(); if (t) await salvaLista([...(DB.lista || []), { testo: t, fatto: false }]);
 });
@@ -656,6 +868,18 @@ document.addEventListener('change', async e => {
     try { const j = JSON.parse(await f.text()); if (!confirm(`Importare ${j.kit?.length || 0} kit e ${j.ordini?.length || 0} ordini? I dati attuali dell'app online verranno sostituiti.`)) return;
       await api('archivio', { method: 'PUT', body: j }); await reload(); closeDrawer(); render(); toast('Dati importati'); }
     catch (err) { toast(err.message || 'File non valido'); }
+    return;
+  }
+  if (e.target.dataset.offprezzo || e.target.dataset.offsped) {
+    const t = e.target, d = DB.desideri.find(x => x.id === t.dataset.des), campo = t.dataset.offprezzo ? 'prezzo' : 'spedizione', id = t.dataset.offprezzo || t.dataset.offsped;
+    const v = t.value.trim() === '' ? null : Math.round(parseFloat(t.value.replace(',', '.')) * 100) / 100;
+    if (v != null && !(v >= 0)) return toast('Scrivi un numero, es. 4,90');
+    const offerte = d.offerte.map(o => o.id === id ? { ...o, [campo]: v, ...(campo === 'prezzo' ? { valuta: 'EUR' } : {}) } : o);
+    // la spedizione vale per tutto il negozio: la copio anche negli altri desideri dove è vuota
+    await salvaOfferte(d, offerte);
+    if (campo === 'spedizione' && v != null) { const neg = d.offerte.find(o => o.id === id)?.negozio;
+      for (const x of DB.desideri.filter(x => x.id !== d.id && x.offerte?.some(o => o.negozio === neg && (o.spedizione == null || o.spedizione === '')))) await api('desideri/' + x.id, { method: 'PATCH', body: { offerte: x.offerte.map(o => o.negozio === neg && (o.spedizione == null || o.spedizione === '') ? { ...o, spedizione: v } : o) } });
+      await reload(); render(false); }
     return;
   }
   if (e.target.dataset.voce) { const v = [...(DB.lista || [])]; v[+e.target.dataset.voce].fatto = e.target.checked; return salvaLista(v); }

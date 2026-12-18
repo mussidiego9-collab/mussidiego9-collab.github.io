@@ -25,7 +25,7 @@ function uid(prefix, base) {
   while (all.has(id)) id = `${prefix}-${slug(base)}-${n++}`.slice(0, 64);
   return id;
 }
-const vuoto = () => ({ versione: 1, negozi: [], ordini: [], righe: [], prodotti: [], kit: [], lista: [], inbox: {}, meta: { creato: new Date().toISOString() } });
+const vuoto = () => ({ versione: 1, negozi: [], ordini: [], righe: [], prodotti: [], kit: [], lista: [], desideri: [], home: {}, inbox: {}, meta: { creato: new Date().toISOString() } });
 const leggi = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
 const scrivi = (k, v) => localStorage.setItem(k, JSON.stringify(v));
 
@@ -189,7 +189,7 @@ async function chiamaFunzione(corpo) {
   const r = await window.__fetchVero(`${CFG.url}/functions/v1/foto`, {
     method: 'POST', headers: { Authorization: `Bearer ${session.access_token}`, apikey: CFG.key, 'Content-Type': 'application/json' }, body: JSON.stringify(corpo),
   });
-  if (!r.ok) { const j = await r.json().catch(() => ({})); throw fail(r.status === 401 ? 401 : 422, j.errore || 'Foto non trovata'); }
+  if (!r.ok) { const j = await r.json().catch(() => ({})); throw fail(r.status === 401 ? 401 : 422, j.errore || 'Non ci riesco, riprova'); }
   return r;
 }
 async function riduci(blob, lato = 1400) {
@@ -333,6 +333,22 @@ function applica(op, ripeti = false) {
       doc.lista = (Array.isArray(b.voci) ? b.voci : []).slice(0, 200).map(v => ({ testo: String(v.testo || '').slice(0, 200), fatto: !!v.fatto })).filter(v => v.testo);
       return doc.lista;
     }
+    if (p[0] === 'home' && m === 'PUT') { doc.home = { kit: b.kit ? String(b.kit) : null }; return doc.home; }
+    if (p[0] === 'desideri') {
+      doc.desideri ||= [];
+      if (m === 'POST' && !p[1]) {
+        const nome = String(b.nome || '').trim().slice(0, 160); if (!nome) throw fail(400, 'Scrivi cosa desideri');
+        const d = { id: uid('des', nome), nome, tipo: b.tipo === 'attrezzo' ? 'attrezzo' : 'kit', note: String(b.note || '').slice(0, 300), offerte: [], creato: new Date().toISOString().slice(0, 10) };
+        doc.desideri.push(d); return { ...d, ids: [d.id] };
+      }
+      const d = doc.desideri.find(x => x.id === p[1]); if (!d) throw fail(404, 'Desiderio non trovato');
+      if (m === 'PATCH') {
+        const c = pick(b, ['nome', 'tipo', 'note', 'offerte', 'preso']);
+        if ('offerte' in c) c.offerte = (Array.isArray(c.offerte) ? c.offerte : []).slice(0, 30).map(o => pick(o, ['id', 'url', 'negozio', 'prezzo', 'valuta', 'spedizione', 'disponibile', 'titolo', 'aggiornato']));
+        Object.assign(d, c); return d;
+      }
+      if (m === 'DELETE') { doc.desideri = doc.desideri.filter(x => x !== d); return { ok: true }; }
+    }
     if (p[0] === 'archivio' && m === 'PUT') {
       if (!b || !Array.isArray(b.kit) || !Array.isArray(b.ordini)) throw fail(400, 'Questo non sembra il file atelier.json dell\'app.');
       if ((b.versione || 1) < 3) throw fail(400, 'Questo file è di una versione vecchia: sul PC chiudi la finestra nera, riapri avvia.bat e scarica di nuovo i dati.');
@@ -352,8 +368,8 @@ function applicaERegistra(op) {
   if (r?.ids) { op.ids = r.ids; }
   return registra(op, r);
 }
-const DATI = (m, p) => (m === 'POST' && ['import', 'kit', 'prodotti'].includes(p[0]) && !p[2]) || (['PATCH', 'DELETE'].includes(m) && ['ordini', 'kit', 'prodotti'].includes(p[0]) && p[1] && !p[2])
-  || (m === 'PUT' && ['lista', 'archivio'].includes(p[0])) || (m === 'POST' && p[0] === 'inbox' && p[1] === 'segna');
+const DATI = (m, p) => (m === 'POST' && ['import', 'kit', 'prodotti', 'desideri'].includes(p[0]) && !p[1]) || (['PATCH', 'DELETE'].includes(m) && ['ordini', 'kit', 'prodotti', 'desideri'].includes(p[0]) && p[1] && !p[2])
+  || (m === 'PUT' && ['lista', 'archivio', 'home'].includes(p[0])) || (m === 'POST' && p[0] === 'inbox' && p[1] === 'segna');
 
 // Per lo schermo: le foto vecchie (sul PC) si mostrano dal link originale finché non sono nel cloud
 function perSchermo() {
@@ -386,6 +402,15 @@ async function router(url, init) {
     if (p[0] === 'foto-cerca' && m === 'GET') {
       if (!navigator.onLine) throw fail(503, 'Per cercare le foto serve internet.');
       const r = await chiamaFunzione({ cerca: url.searchParams.get('q') || '' });
+      return json(200, await r.json());
+    }
+    // ---- Lista desideri: legge prezzo e disponibilità dalla pagina di un negozio ----
+    if (p[0] === 'desideri-prezzo' && m === 'POST') {
+      if (!navigator.onLine) throw fail(503, 'Per leggere il prezzo serve internet.');
+      const b = await corpo(init);
+      const link = String(b.url || '').trim();
+      if (!/^https?:\/\//i.test(link)) throw fail(400, 'Serve un link che inizia con https://');
+      const r = await chiamaFunzione({ prezzo: link });
       return json(200, await r.json());
     }
     if (p[0] === 'kit' && p[1] && m === 'POST' && (p[2] === 'immagine' || p[2] === 'immagine-url')) {
