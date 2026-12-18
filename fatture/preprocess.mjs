@@ -26,9 +26,11 @@ export function puliziaPerOcr(img) {
 // Converte il risultato di tesseract.js (output "blocks") in una pagina semplice.
 export function paginaDaTesseract(data, lineeY, larghezza) {
   const parole = [], righe = [];
+  let nl = 0;
   for (const b of data.blocks || []) for (const p of b.paragraphs || []) for (const l of p.lines || []) {
     righe.push({ testo: l.text.trim(), y: (l.bbox.y0 + l.bbox.y1) / 2 });
-    for (const w of l.words || []) parole.push({ t: w.text, x0: w.bbox.x0, y0: w.bbox.y0, x1: w.bbox.x1, y1: w.bbox.y1 });
+    for (const w of l.words || []) parole.push({ t: w.text, x0: w.bbox.x0, y0: w.bbox.y0, x1: w.bbox.x1, y1: w.bbox.y1, l: nl });
+    nl++;
   }
   righe.sort((a, b) => a.y - b.y);
   return { righe: righe.map(r => r.testo).filter(Boolean), parole, lineeY, larghezza, confidenza: data.confidence };

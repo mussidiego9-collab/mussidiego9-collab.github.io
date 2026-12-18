@@ -39,7 +39,7 @@ export function trovaData(testo, oggi = new Date()) {
   if ((m = testo.match(/\b(20\d\d)[\/.-](\d{1,2})[\/.-](\d{1,2})\b/))) return { data: iso(m[1], m[2], m[3]) };
   if ((m = testo.match(/\b(\d{1,2})[\/.-](\d{1,2})[\/.-](20\d\d)\b/))) return { data: iso(m[3], m[2], m[1]) };
   if ((m = testo.match(/\b(\d{1,2})\s+([a-z]{3,9})\.?\s+(20\d\d)\b/i)) && MESI[m[2].toLowerCase()]) return { data: iso(m[3], MESI[m[2].toLowerCase()], m[1]) };
-  if ((m = testo.match(/\b([a-z]{3})[a-z]*\.?\s+(\d{1,2}),?\s+(20\d\d)\b/i)) && MESI[m[1].toLowerCase()]) return { data: iso(m[3], MESI[m[1].toLowerCase()], m[2]) };
+  if ((m = testo.match(/\b([a-z]{3})[a-z]*\.?\s+(\d{1,2})\s*,?\s*(20\d\d)\b/i)) && MESI[m[1].toLowerCase()]) return { data: iso(m[3], MESI[m[1].toLowerCase()], m[2]) };
   if ((m = testo.match(/\b([a-z]{3})[a-z]*\.?\s+(\d{1,2})\b/i)) && MESI[m[1].toLowerCase()]) {
     const mese = MESI[m[1].toLowerCase()];
     const anno = oggi.getFullYear() - (mese > oggi.getMonth() + 1 ? 1 : 0);
@@ -50,7 +50,7 @@ export function trovaData(testo, oggi = new Date()) {
 
 // ---------- classificazione righe ----------
 
-const MATERIALI = /marker|panel ?line|accent|spray|top ?coat|thinner|diluente|tweezer|pinzett|colla|glue|cement|pennell|brush|swab|cotton|fioc|\bsega\b|\bsaw\b|pliers|tronches|nipper|mark (setter|softer|fit)|spugn|sponge|\blim[ae]\b|sandpaper|abrasiv|primer|surfacer|vernic|\bpaint|acrylic|acrilic|enamel|smalto|lacquer|masking|decal|cutting mat|knife|cutter|scriber|stand|base/i;
+const MATERIALI = /tool ?set|\btools?\b|attrezz|marker|panel ?line|accent|spray|top ?coat|thinner|diluente|tweezer|pinzett|colla|glue|cement|pennell|brush|swab|cotton|fioc|\bsega\b|\bsaw\b|pliers|tronches|nipper|mark (setter|softer|fit)|spugn|sponge|\blim[ae]\b|sandpaper|abrasiv|primer|surfacer|vernic|\bpaint|acrylic|acrilic|enamel|smalto|lacquer|masking|decal|cutting mat|knife|cutter|scriber|stand|base/i;
 const KIT = /\b1\/(144|100|72|60|48|35)\b|\b(HG|HGUC|HGIBO|RG|MG|PG|MGEX|MGSD|SD|EG|FM|RE\/100)\b|gunpla|model kit|plastic (figure|model)|in ?era\+?|xunxin|motor ?nuclear|cang ?dao|snaa|mechanicore|daban|fenrir|barbatos|strike freedom|\bgundam\b(?! marker)|zaku|\bkit\b(?! 6)/i;
 
 export function classifica(descrizione) {
@@ -61,14 +61,14 @@ export function classifica(descrizione) {
 
 const MARCHE = [
   [/tamiya|\btam\d|\btami\d/i, 'Tamiya'], [/gundam marker|mr\.? ?hobby|gunze|\bmr\.? (mark|precision|cotton|premium)|\bgsm|\bgms-|\bgm-\d|\bb-60\d|gun-mt|gunz/i, 'Mr. Hobby (Gunze)'],
-  [/dspiae|\bdsp-/i, 'DSPIAE'], [/revell|reve\d/i, 'Revell'], [/master ?tools|mato\d/i, 'Master Tools'], [/obscurium/i, 'Obscurium'],
-  [/in ?era\+?/i, 'In Era+'], [/xunxin/i, 'XunXin'], [/motor ?nuclear/i, 'Motor Nuclear'], [/bandai/i, 'Bandai'], [/gold ?line|\bcch-/i, 'Gold Line'],
+  [/dspiae|\bdsp-/i, 'DSPIAE'], [/ray ?studio/i, 'Ray Studio'], [/revell|reve\d/i, 'Revell'], [/master ?tools|mato\d/i, 'Master Tools'], [/obscurium/i, 'Obscurium'],
+  [/in ?era\+?/i, 'In Era+'], [/xunxin/i, 'XunXin'], [/motor ?nuclear/i, 'Motor Nuclear'], [/bandai|\bgundam\b.*\b(HG|MG|RG|PG|EG|SD|HGUC|MGEX)\b|\b(HG|MG|RG|PG|EG|SD|HGUC|MGEX)\b.*\bgundam\b/i, 'Bandai'], [/gold ?line|\bcch-/i, 'Gold Line'],
 ];
 export const marca = d => (MARCHE.find(([re]) => re.test(d)) || [, null])[1];
 
 // Categorie usate dall'app per i materiali.
 const CATEGORIE = [
-  [/panel ?line ?(accent|color)|accent color|wash|lavagg/i, 'Panel liner'],
+  [/panel ?line ?(accent|color)|accent color|\bwash\b|lavagg/i, 'Panel liner'],
   [/marker|panel line pen|pen\b/i, 'Marker'],
   [/top ?coat|clear|trasparente|vernice protettiva/i, 'Top coat'],
   [/decal|mark (setter|softer|fit)|sticker/i, 'Decal'],
@@ -90,6 +90,7 @@ const NEGOZI = [
   { id: 'zeonmarket', nome: 'Zeonmarket', re: /zeon ?market|d-tradingsource/i },
   { id: 'gundamaker', nome: 'Gundamaker', re: /gundamaker/i },
   { id: 'zenmarket', nome: 'Zenmarket', re: /zengroup|zenmarket/i },
+  { id: 'metalife', nome: 'MetaLife', re: /metalife/i, lettore: 'ecommerce' },
 ];
 export function riconosciNegozio(testo, nomeFile = '') {
   return NEGOZI.find(n => n.re.test(testo)) || NEGOZI.find(n => n.re.test(nomeFile)) || null;
@@ -214,30 +215,148 @@ function zeonmarket({ righe, testo }) {
   return out;
 }
 
-function gundamaker({ righe, testo, oggi }) {
-  const out = { valuta: 'EUR', righe: [], avvisi: [] };
-  out.numero = (testo.match(/Order\s*#\s*(\d+)/) || [])[1] || null;
-  const d = trovaData((testo.match(/Confirmed\s+([A-Za-z]{3,9}\.?\s+\d{1,2}(?:,?\s+20\d\d)?)/) || [])[1] || '', oggi);
+// Ricevute dei negozi online (Shopify, Shop Pay, WooCommerce…): Gundamaker, MetaLife e tanti altri.
+// Schema tipico: [foto] Nome articolo (anche su 2 righe) · variante · ×2 ......... €45,95
+//                Subtotal / Shipping / Taxes / Discount / Total
+const PREZZO = /([€$£¥])\s?(\d[\d.,]*)|(\d[\d.,]*)\s?([€$£¥]|EUR\b)/;
+const prezzoFinale = l => { const m = l.match(/(?:[€$£¥]\s?(\d[\d.,]*\d|\d)|(\d[\d.,]*\d|\d)\s?(?:[€$£¥]|EUR))\s*$/); return m ? parseNum(m[1] || m[2]) : null; };
+const RIGA_TOTALI = /^(sub-?total[e]?|totale parziale|subtotale|shipping|spedizione|delivery|taxes?|tasse|iva|vat|duties|dazi|discount|sconto|coupon|total[e]?|grand total|importo totale)\b/i;
+const QTA = /^[x×]\s?(\d{1,3})$|^(?:qty|quantit[àa]|q\.?t[àa])\s*:?\s*(\d{1,3})$/i;
+
+export function ecommerce({ righe, testo, doc, oggi }) {
+  const out = { valuta: /€|EUR/.test(testo) ? 'EUR' : /¥|JPY/.test(testo) ? 'JPY' : /£|GBP/.test(testo) ? 'GBP' : /\$|USD/.test(testo) ? 'USD' : 'EUR', righe: [], avvisi: [] };
+  out.numero = (testo.match(/(?:order|ordine|invoice|fattura|receipt)\s*(?:number|no\.?|n[°ºr]?\.?)?\s*[:#]?\s*#\s*([A-Z0-9][A-Z0-9-]{2,})/i)
+    || testo.match(/(?:order|ordine)\s*(?:number|no\.?|n[°ºr]?\.?|nr\.?)\s*:?\s*([A-Z0-9][A-Z0-9-]{2,})/i) || [])[1] || null;
+  const rigaOrdine = righe.find(l => /order|ordine|receipt|ricevuta|confirmed|placed/i.test(l) && /\d/.test(l)) || '';
+  let d = trovaData(rigaOrdine, oggi);
+  if (!d.data) d = trovaData((testo.match(/(?:confirmed|placed on|date|data)\s*:?\s*([^\n]{4,30})/i) || [])[1] || '', oggi);
+  if (!d.data) d = trovaData(testo, oggi);
   out.data = d.data;
   if (d.annoIndovinato) out.avvisi.push("La ricevuta non scrive l'anno dell'ordine: ho messo " + d.data.slice(0, 4) + ', controlla.');
-  const arr = testo.match(/Arrives\s+([A-Za-z]{3,9}\.?\s+\d{1,2},?\s+20\d\d)/);
+  const arr = testo.match(/(?:Arrives|Arriving|Estimated delivery|Consegna prevista|Arrivo previsto)\s*:?\s*([A-Za-z]{3,9}\.?\s+\d{1,2},?\s*20\d\d|\d{1,2}[\/.-]\d{1,2}[\/.-]20\d\d)/i);
   if (arr) { out.arrivo_previsto = trovaData(arr[1]).data; out.stato = 'in_arrivo'; }
-  const esclusi = /^(Subtotal|Shipping|Total|Taxes?|Discount)/i;
-  for (let i = 0; i < righe.length; i++) {
-    const m = righe[i].match(/^(?:\S{1,3}\s+)?(.+?)\s+€\s?(\d[\d.,]*)\s*$/);
-    if (!m || esclusi.test(m[1])) continue;
-    const q = righe[i].match(/^(\d+)\s+/);
-    let descr = m[1].replace(/^(PN|EN|[|©®]+)\s+/, '').trim();
-    const variante = righe[i + 1] && !/€|Subtotal/i.test(righe[i + 1]) ? righe[i + 1].trim() : '';
-    if (variante && variante.length < 30) descr += ' · ' + variante;
-    const tot = parseNum(m[2]);
-    out.righe.push({ codice: null, descrizione: descr, qta: q ? +q[1] : 1, prezzo_unit: tot, totale: tot });
-  }
-  out.spedizione = parseNum((testo.match(/Shipping\s+€\s?([\d.,]+)/) || [])[1]) || 0;
-  out.sconti = parseNum((testo.match(/Discount\S*\s+-?\s*€\s?([\d.,]+)/i) || [])[1]) || 0;
-  out.dazi_tasse = parseNum((testo.match(/Taxes?\s+€\s?([\d.,]+)/) || [])[1]) || 0;
-  out.totale = parseNum((testo.match(/^Total\b[^\n€]*€\s?(\d[\d.,]*)/m) || testo.match(/€\s?(\d[\d.,]*)\s*EUR\s*[-·•]?\s*Paid/i) || [])[1]);
+
+  out.righe = (doc && doc.tipo === 'ocr' && doc.pagine.some(p => p.parole)) ? articoliDaPosizioni(doc) : [];
+  if (!out.righe.length) out.righe = articoliDaTesto(righe);
+
+  const importo = re => { for (const l of righe) if (re.test(l)) { const v = prezzoFinale(l); if (v != null) return v; } return null; };
+  out.spedizione = importo(/^(shipping|spedizione|spese di spedizione|delivery)\b/i) || 0;
+  out.sconti = Math.abs(importo(/^(discount|sconto|coupon|promo)/i) || 0);
+  out.dazi_tasse = /including|incl\.|inclus/i.test(righe.find(l => /^(taxes?|tasse|iva|vat)\b/i.test(l)) || 'including') ? 0 : (importo(/^(taxes?|tasse|duties|dazi)\b/i) || 0);
+  out.totale = importo(/^(total[e]?|grand total|importo totale|totale ordine)\b(?!\s*(products|prodotti|parziale))/i);
+  out.totale_prodotti = importo(/^(sub-?total[e]?|subtotale|totale parziale|totale prodotti|total products)\b/i);
   return out;
+}
+
+// Con l'OCR conosciamo la posizione di ogni parola: raggruppiamo le righe in "blocchi" separati da spazi
+// verticali (un blocco = un articolo) e ignoriamo le scritte inventate dall'OCR sopra le foto dei prodotti.
+function articoliDaPosizioni(doc) {
+  const out = [];
+  const conLettere = w => /[A-Za-z]{2,}/.test(w.t);
+  const èPrezzo = t => /^[€$£¥]\s?\d|^\d[\d.,]*[.,]\d{2}\s?[€]?$|^[€$£¥]$/.test(t);
+  for (const p of doc.pagine) {
+    if (!p.parole || !p.parole.length) continue;
+    const gruppi = new Map();
+    for (const w of p.parole) { if (!gruppi.has(w.l)) gruppi.set(w.l, []); gruppi.get(w.l).push(w); }
+    const linee0 = [...gruppi.values()].map(ws => ws.sort((a, c) => a.x0 - c.x0))
+      .map(ws => ({ ws, testo: ws.map(w => w.t).join(' '), y: ws.reduce((a, w) => a + (w.y0 + w.y1) / 2, 0) / ws.length }))
+      .sort((a, c) => a.y - c.y);
+    const iFine = linee0.findIndex(l => /^(sub-?total[e]?|subtotale|totale parziale|total products|totale prodotti)\b/i.test(l.testo.replace(/^\W+/, '')));
+    if (iFine < 0) continue;
+    const xSinistra = Math.min(...linee0.slice(iFine, iFine + 3).map(l => l.ws[0].x0));
+    // inizio zona articoli: dopo l'ultima riga di intestazione (numero ordine, data, "arriva il…")
+    let iInizio = 0;
+    for (let i = iFine - 1; i >= 0; i--) {
+      const t = linee0[i].testo;
+      if (/\b(order|ordine|receipt|ricevuta|arrives|confirmed|preparing|placed|items|articoli)\b/i.test(t) && prezzoFinale(t) == null) { iInizio = i + 1; break; }
+    }
+    const zona = linee0.slice(iInizio, iFine);
+    if (!zona.length) continue;
+    // colonna del nome: la x più frequente d'inizio parola, a destra del margine (dove stanno le foto)
+    const xs = zona.map(l => l.ws.find(w => conLettere(w) && w.x0 > xSinistra + 25)).filter(Boolean).map(w => w.x0);
+    const conta = new Map(); for (const x of xs) { const k = Math.round(x / 15); conta.set(k, (conta.get(k) || 0) + 1); }
+    const kMax = [...conta.entries()].sort((a, c) => c[1] - a[1] || a[0] - c[0])[0];
+    const xNome = kMax ? kMax[0] * 15 - 15 : xSinistra;
+    // righe pulite: solo parole nella colonna nome/prezzo (via le scritte "inventate" sulle foto)
+    const linee = zona.map(l => {
+      const ws = l.ws.filter(w => w.x0 >= xNome - 8);
+      if (!ws.length) return null;
+      const alte = ws.filter(w => /[A-Za-z0-9]{2,}/.test(w.t) && !èPrezzo(w.t)).map(w => w.y1 - w.y0).sort((a, c) => a - c);
+      const h = alte.length ? alte[(alte.length - 1) >> 1] : 0;
+      const yc = ws.reduce((a, w) => a + (w.y0 + w.y1) / 2, 0) / ws.length;
+      return { ws, testo: ws.map(w => w.t).join(' '), h, y0: yc - h / 2, y1: yc + h / 2 };
+    }).filter(Boolean).sort((a, c) => a.y0 - c.y0);
+    if (!linee.length) continue;
+    const hMed = linee.map(l => l.h).filter(Boolean).sort((a, c) => a - c)[linee.length >> 1] || 20;
+    let blocchi = []; let cur = [];
+    for (const l of linee) { if (cur.length && l.y0 - cur[cur.length - 1].y1 > hMed * 0.95) { blocchi.push(cur); cur = []; } cur.push(l); }
+    if (cur.length) blocchi.push(cur);
+    // un blocco senza prezzo si unisce al successivo (nome su più righe); se è l'ultimo, al precedente
+    const conPrezzo = b => b.some(l => prezzoFinale(l.testo) != null);
+    const uniti = []; let attesa = [];
+    for (const b of blocchi) { if (conPrezzo(b)) { uniti.push([...attesa, ...b]); attesa = []; } else attesa.push(...b); }
+    if (attesa.length && uniti.length) uniti[uniti.length - 1].push(...attesa);
+    for (const b of uniti) {
+      // due prezzi nello stesso blocco = due articoli attaccati: divido
+      const iPrezzi = b.map((l, i) => prezzoFinale(l.testo) != null ? i : -1).filter(i => i >= 0);
+      const pezzi = iPrezzi.length <= 1 ? [b] : iPrezzi.map((ip, k) => b.slice(k === 0 ? 0 : iPrezzi[k - 1] + 1, k === iPrezzi.length - 1 ? b.length : ip + 1));
+      for (const pz of pezzi) {
+        let totale = null, qta = 1; const nomi = [];
+        for (const l of pz) {
+          const v = prezzoFinale(l.testo);
+          if (v != null) totale = v;
+          const t = l.ws.filter(w => !èPrezzo(w.t)).map(w => w.t).join(' ').replace(/\s+/g, ' ').trim();
+          if (!t) continue;
+          const q = t.match(QTA);
+          if (q) { qta = +(q[1] || q[2]); continue; }
+          nomi.push({ t, h: l.h });
+        }
+        if (totale == null || !nomi.length) continue;
+        const hMax = Math.max(...nomi.map(n => n.h));
+        nomi.forEach((n, k) => { n.variante = k > 0 && n.h > 0 && n.h < hMax * 0.87; });
+        const nome = nomi.filter(n => !n.variante).map(n => n.t).join(' ')
+          .replace(/^(?!(?:HG|MG|RG|PG|EG|SD)\b)(?:[A-Z]{1,2}|[^A-Za-z0-9\s]+)\s+(?=[A-Z0-9])/, '');
+        const varianti = nomi.filter(n => n.variante).map(n => n.t);
+        out.push({ codice: null, descrizione: [nome, ...varianti].join(' · '), qta, prezzo_unit: r2(totale / qta), totale });
+      }
+    }
+    if (out.length) break;
+  }
+  return out;
+}
+
+// Senza posizioni (PDF con testo): ogni riga che finisce con un prezzo chiude un articolo,
+// le righe senza prezzo subito prima ne sono il nome.
+function articoliDaTesto(righe) {
+  const out = [];
+  const iFine = righe.findIndex(l => /^(sub-?total[e]?|subtotale|totale parziale|total products|totale prodotti)\b/i.test(l));
+  if (iFine < 0) return out;
+  let i0 = 0;
+  for (let i = iFine - 1; i >= 0; i--) if (/(order|ordine|receipt|ricevuta|arrives|items|articoli)\b/i.test(righe[i]) && prezzoFinale(righe[i]) == null) { i0 = i + 1; break; }
+  let nome = [];
+  for (const l of righe.slice(i0, iFine)) {
+    const v = prezzoFinale(l);
+    const q = l.trim().match(QTA);
+    if (q && out.length) { const u = out[out.length - 1]; u.qta = +(q[1] || q[2]); u.prezzo_unit = r2(u.totale / u.qta); continue; }
+    if (v == null) { nome.push(l.replace(/^[^A-Za-z0-9]+/, '')); continue; }
+    const testa = l.replace(/(?:[€$£¥]\s?\d[\d.,]*|\d[\d.,]*\s?(?:[€$£¥]|EUR))\s*$/, '').replace(/^\S{1,3}\s+(?=[A-Z])/, '').trim();
+    out.push({ codice: null, descrizione: [...nome, testa].filter(Boolean).join(' ').trim(), qta: 1, prezzo_unit: v, totale: v });
+    nome = [];
+  }
+  return out.filter(r => r.descrizione && !RIGA_TOTALI.test(r.descrizione));
+}
+
+// Nome del negozio quando non è tra quelli conosciuti: "Store: X", "Thank you for shopping at X", dominio del sito/email.
+export function nomeNegozioSconosciuto(righe, testo, nomeFile = '') {
+  const i = righe.findIndex(l => /^(store|negozio|venditore|seller|sold by|venduto da)\s*:?$/i.test(l.trim()));
+  if (i >= 0 && righe[i + 1]) { const n = righe[i + 1].replace(/^[^A-Za-z0-9]+/, '').trim(); if (n) return n; }
+  let m = testo.match(/(?:store|negozio|seller|sold by|venduto da)\s*:\s*([A-Z][\w&' .-]{2,30})/i)
+    || testo.match(/(?:shopping (?:at|on|with)|acquistato su|grazie per aver acquistato (?:su|da))\s+([A-Za-z0-9][\w&' .-]{2,30}?)[!.,\n]/i);
+  if (m) return m[1].trim();
+  const dom = (testo.match(/@([a-z0-9-]+)\.(?:com|it|eu|net|shop|store|de|fr|co\.uk|jp)/i) && !/gmail|yahoo|hotmail|outlook|icloud|libero/i.test(RegExp.$1) ? RegExp.$1 : null)
+    || (testo.match(/(?:www\.)([a-z0-9-]+)\.(?:com|it|eu|net|shop|store)/i) || [])[1];
+  if (dom) return dom.charAt(0).toUpperCase() + dom.slice(1);
+  return null;
 }
 
 // Zenmarket: è la fattura doganale di ZenGroup, in yen, con la merce descritta come "Plastic figure".
@@ -272,7 +391,7 @@ function nomeKitDaFile(nomeFile = '') {
 
 // Lettore generico per negozi sconosciuti: cerca righe con quantità e prezzi e il totale.
 function generico({ righe, testo }) {
-  const out = { valuta: /¥|JPY|円/.test(testo) ? 'JPY' : /\$|USD/.test(testo) && !/€/.test(testo) ? 'USD' : 'EUR', righe: [], avvisi: ['Negozio non riconosciuto: ho fatto una lettura generica, controlla bene ogni riga.'] };
+  const out = { valuta: /¥|JPY|円/.test(testo) ? 'JPY' : /\$|USD/.test(testo) && !/€/.test(testo) ? 'USD' : 'EUR', righe: [], avvisi: [] };
   out.numero = (testo.match(/(?:order|ordine|invoice|fattura|ricevuta|numero|n\.)\s*(?:number|n\.?|nr\.?|#|:)?\s*#?\s*([A-Z0-9][A-Z0-9\-/]{3,})/i) || [])[1] || null;
   out.data = trovaData(testo).data;
   const num = String.raw`[€$¥]?\s?(\d[\d.,]*)\s?[€$¥]?`;
@@ -300,7 +419,18 @@ export function datiKit(d) {
 
 const pulisci = d => String(d || '').replace(/\s*\|\s*/g, ' ').replace(/(\s*,)+/g, ',').replace(/,\s*$/, '').replace(/\s{2,}/g, ' ').trim();
 
-const LETTORI = { dominiox, superhobby, '1001hobbies': hobbies1001, zeonmarket, gundamaker, zenmarket };
+const LETTORI = { dominiox, superhobby, '1001hobbies': hobbies1001, zeonmarket, gundamaker: ecommerce, metalife: ecommerce, zenmarket };
+
+// Quanto è credibile una lettura: articoli trovati e conti che tornano.
+function votoLettura(p) {
+  if (!p.righe || !p.righe.length) return 0;
+  const somma = p.righe.reduce((a, r) => a + (r.totale || 0), 0);
+  let v = 1 + Math.min(p.righe.length, 10) / 10;
+  if (p.totale_prodotti != null && Math.abs(somma - p.totale_prodotti) < 0.02) v += 3;
+  const atteso = somma + (p.spedizione || 0) + (p.dazi_tasse || 0) + (p.altri_costi || 0) - (p.sconti || 0);
+  if (p.totale != null && Math.abs(atteso - p.totale) < 0.02) v += 2;
+  return v;
+}
 
 // ---------- funzione principale ----------
 
@@ -309,15 +439,24 @@ export function leggiFattura(doc, { nomeFile = '', oggi = new Date() } = {}) {
   const righe = doc.pagine.flatMap(p => p.righe).map(l => l.replace(/\s+/g, ' ').trim()).filter(Boolean);
   const testo = righe.join('\n');
   const negozio = riconosciNegozio(testo, nomeFile);
-  const lettore = negozio ? LETTORI[negozio.id] : generico;
-  let parz;
-  try { parz = lettore({ righe, testo, doc, nomeFile, oggi }); }
-  catch (e) { parz = { righe: [], avvisi: ['Errore nella lettura: ' + e.message] }; }
+  const prova = f => { try { return f({ righe, testo, doc, nomeFile, oggi }); } catch (e) { return { righe: [], avvisi: ['Errore nella lettura: ' + e.message] }; } };
+  let parz = negozio ? prova(LETTORI[negozio.id]) : null;
+  let nomeNegozio = negozio ? negozio.nome : nomeNegozioSconosciuto(righe, testo, nomeFile);
+  // Negozio sconosciuto (o lettore specifico fallito): provo la lettura "ricevuta online" e quella "tabella", tengo la migliore.
+  if (!parz || !parz.righe.length) {
+    const candidati = [prova(ecommerce), prova(generico)].map(c => ({ c, voto: votoLettura(c) }));
+    candidati.sort((a, b) => b.voto - a.voto);
+    parz = candidati[0].c;
+    parz.avvisi = (parz.avvisi || []).filter(a => !/Negozio non riconosciuto/.test(a));
+    if (!negozio) parz.avvisi.unshift(nomeNegozio
+      ? `Negozio nuovo: "${nomeNegozio}". L'ho letto con il metodo generico, controlla le righe.`
+      : 'Non trovo il nome del negozio nella fattura: scrivilo tu. Il resto l\'ho letto con il metodo generico.');
+  }
   const avvisi = [...(parz.avvisi || [])];
 
   const ordine = {
     file: nomeFile,
-    negozio: negozio ? negozio.nome : null,
+    negozio: nomeNegozio || null,
     numero: parz.numero || null,
     data: parz.data || null,
     valuta: parz.valuta || 'EUR',
@@ -353,7 +492,7 @@ export function leggiFattura(doc, { nomeFile = '', oggi = new Date() } = {}) {
 
   // Controlli: ogni riga qta × prezzo = totale; somma righe + spedizione + dazi − sconti = totale.
   let punti = 1;
-  if (!negozio) punti -= 0.3;
+  if (!negozio) punti -= nomeNegozio ? 0.1 : 0.3;
   if (!ordine.righe.length) { avvisi.push('Non ho trovato nessun articolo: aggiungili a mano.'); punti -= 0.5; }
   for (const r of ordine.righe) {
     if (r.prezzo_unit == null || r.totale == null) { r.da_controllare = true; punti -= 0.1; continue; }
