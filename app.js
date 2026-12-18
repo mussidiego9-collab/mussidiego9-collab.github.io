@@ -1,5 +1,5 @@
 // Barbatos Atelier — interfaccia. JavaScript semplice, nessuna libreria.
-import { CLOUD, esci, statoRete } from './cloud.js';
+import { CLOUD, esci, statoRete, sincronizzaOra } from './cloud.js';
 import { COLORI, PRODOTTI, CASA, METODI, FASI, ANTIPANICO, FIGURE, consiglia, passi, giaMontato } from './guida.js';
 
 const $ = (s, el = document) => el.querySelector(s);
@@ -8,7 +8,14 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 const eur = n => (+n || 0).toLocaleString('it-IT', { style: 'currency', currency: 'EUR' });
 const money = (n, v) => v === 'EUR' ? eur(n) : `${(+n).toLocaleString('it-IT')} ${v === 'JPY' ? '¥' : esc(v)}`;
 const dataIt = d => d ? new Date(d + 'T12:00').toLocaleDateString('it-IT', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
-const APP_VER = '0.5.0';
+const APP_VER = '0.6.0';
+const NOVITA = [
+  'PC e telefono usano lo stesso archivio: ogni modifica arriva sull\'altro da sola in pochi secondi.',
+  'Foto salvate nel cloud e ricerca automatica: scegli la foto giusta tra quelle trovate.',
+  'Inquadra la foto: trascina per centrarla, ingrandisci o rimpicciolisci.',
+  'Sul telefono: menu in basso, pulsante ＋ per caricare fatture e aggiungere materiali o kit.',
+  'Magazzino con ricerca: in negozio scrivi il codice o il nome e vedi subito se ce l\'hai già.',
+];
 const RIDOTTO = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 export const STATI = [
@@ -60,7 +67,12 @@ const mechaSvg = () => `<svg class="mecha" viewBox="0 0 120 150" fill="none" str
   <path d="M30 40 l-10 4 -4 30 8 26 8 -2 -4 -24 6 -26 z" fill="#2a2a2d"/><path d="M90 40 l10 4 4 30 -8 26 -8 -2 4 -24 -6 -26 z" fill="#2a2a2d"/>
   <path d="M48 76 h24 l2 10 h-28 z" fill="#2a2a2d"/>
   <path d="M46 86 l-6 30 4 26 h12 l2 -28 2 -28 z M74 86 l6 30 -4 26 h-12 l-2 -28 -2 -28 z" fill="#2a2a2d"/></svg>`;
-const kitImg = k => k.immagine ? `<img src="${esc(k.immagine)}" alt="${esc(k.nome)}" loading="lazy">` : mechaSvg();
+// Foto del kit con l'inquadratura scelta (x, y in %, z = zoom). Se la foto non si carica resta la sagoma.
+const vistaFoto = f => { const x = f?.x ?? 50, y = f?.y ?? 50, z = f?.z ?? 1;
+  return `object-fit:${f?.tutta ? 'contain' : 'cover'};object-position:${x}% ${y}%;transform:scale(${z});transform-origin:${x}% ${y}%`; };
+const kitImg = k => k.immagine
+  ? `${mechaSvg()}<img src="${esc(k.immagine)}" alt="${esc(k.nome)}" loading="lazy" decoding="async" style="${vistaFoto(k.foto)}" onerror="this.remove()">`
+  : mechaSvg();
 const titolo = (codice, a, b, sub) => `<div class="head"><div><div class="code">${codice}</div><h1><b>${a}</b>${b ? ' ' + b : ''}</h1>${sub ? `<p class="sub">${sub}</p>` : ''}</div></div>`;
 const tile = (k, v, small = '', fmt = '') => `<div class="tile brk"><div class="k">${k}</div><div class="v"><span class="count" data-to="${v}" data-fmt="${fmt}">${fmt === 'eur' ? eur(v) : v}</span>${small ? `<small>${small}</small>` : ''}</div></div>`;
 
@@ -88,7 +100,7 @@ function viewHangar() {
       ? `<span class="badge arrivo">In arrivo${o?.arrivo_previsto ? ' · ' + dataIt(o.arrivo_previsto) : ''}</span>`
       : `<span class="badge">${esc(nomeStato(k))}</span>`;
     return `<article class="kit brk" data-kit="${esc(k.id)}" style="--i:${n}">
-      <div class="img">${kitImg(k)}<span class="sweep"></span>${badge}${/^1\/\d+$/.test(k.scala || '') ? `<span class="badge r">${esc(k.scala)}</span>` : k.tipo === 'figure' ? '<span class="badge r">Figure</span>' : ''}
+      <div class="img">${kitImg(k)}${k.immagine ? '' : `<span class="nofoto" data-cercafoto="${esc(k.id)}">🔍 Trova la foto</span>`}<span class="sweep"></span>${badge}${/^1\/\d+$/.test(k.scala || '') ? `<span class="badge r">${esc(k.scala)}</span>` : k.tipo === 'figure' ? '<span class="badge r">Figure</span>' : ''}
         <span class="unit">UNIT-${String(n + 1).padStart(2, '0')}</span></div>
       <div class="body"><div><div class="name">${esc(k.nome)}</div>
         <div class="meta">${esc([k.marca, k.linea].filter(Boolean).join(' · '))}</div></div>
@@ -105,17 +117,19 @@ function openKit(id) {
   const k = DB.kit.find(x => x.id === id); if (!k) return;
   const o = ordineDi(k), i = statoIdx(k.stato), prezzo = prezzoKit(k);
   const f = (key, label, type = 'text', w = '') => `<label class="${w}">${label}<input name="${key}" type="${type}" value="${esc(k[key] ?? '')}"></label>`;
-  const cerca = encodeURIComponent(`${k.marca || ''} ${k.nome} ${k.scala || ''}`.replace(/\(.*?\)/g, ''));
   openDrawer(`<button class="btn small x" data-close>Chiudi ✕</button>
     <div class="code">SCHEDA UNITÀ</div><h1><b>${esc(k.nome)}</b></h1><div class="muted">${esc([k.marca, k.linea, k.scala].filter(Boolean).join(' · '))}</div>
-    <div class="hero brk">${kitImg(k)}</div>
+    <div class="hero brk" ${k.immagine ? `data-inquadra="${esc(k.id)}" title="Tocca per inquadrare la foto"` : `data-cercafoto="${esc(k.id)}" title="Tocca per trovare la foto"`}>${kitImg(k)}${k.immagine ? '' : '<span class="nofoto">🔍 Trova la foto</span>'}</div>
     <div class="row">
       <a class="btn pri" href="#/guida/${esc(k.id)}">${k.tipo === 'figure' ? 'Consigli di cura' : 'Apri la guida di montaggio'} →</a>
       ${o ? `<span class="muted">Da <b>${esc(negozio(o.negozio_id).nome)}</b> il ${dataIt(o.data)}${prezzo != null ? ' · ' + eur(prezzo) : ''}</span>` : ''}</div>
     <h2>Foto</h2>
-    <div class="row"><label class="btn small">📷 Carica una tua foto<input type="file" accept="image/*" hidden data-foto="${esc(k.id)}"></label>
-      <a class="btn small" target="_blank" rel="noopener" href="https://www.google.com/search?tbm=isch&q=${cerca}">🔍 Cerca online</a></div>
-    <form class="row" id="imgform" style="margin-top:8px"><input class="inl wide" name="url" placeholder="…oppure incolla il link di un'immagine o della pagina del negozio" value=""><button class="btn small">Scarica</button></form>
+    <div class="row">
+      <button class="btn small pri" data-cercafoto="${esc(k.id)}">🔍 Trova la foto</button>
+      ${k.immagine ? `<button class="btn small" data-inquadra="${esc(k.id)}">✥ Inquadra</button>` : ''}
+      <label class="btn small">📷 Foto tua<input type="file" accept="image/*" hidden data-foto="${esc(k.id)}"></label></div>
+    <details class="mini"><summary>Hai il link di una foto o della pagina del negozio?</summary>
+      <form class="row" id="imgform"><input class="inl wide" name="url" type="url" placeholder="Incolla qui il link" value=""><button class="btn small">Usa questo link</button></form></details>
     ${k.tipo === 'figure' ? '' : `<h2>Stato</h2>
     <div class="steps">${STATI.map((s, j) => `<button class="step ${j < i ? 'done' : ''} ${j === i ? 'cur' : ''}" data-stato="${s.id}">
       <span class="dot">${j < i ? '✓' : j + 1}</span><span>${esc(s.nome)}<small>${esc(s.desc)}</small></span></button>`).join('')}</div>`}
@@ -140,7 +154,7 @@ function openKit(id) {
   $('#imgform', d).onsubmit = async e => {
     e.preventDefault(); const url = e.target.url.value.trim(); if (!url) return;
     toast('Scarico la foto…');
-    try { await api(`kit/${k.id}/immagine-url`, { method: 'POST', body: { url } }); await reload(); render(false); openKit(k.id); toast('Foto salvata'); }
+    try { await api(`kit/${k.id}/immagine-url`, { method: 'POST', body: { url } }); await reload(); render(false); openInquadra(k.id, true); toast('Foto salvata: ora inquadrala'); }
     catch (err) { toast(err.message); }
   };
   $('[data-delkit]', d).onclick = async () => {
@@ -152,11 +166,84 @@ function openKit(id) {
 
 async function uploadFoto(id, file) {
   if (!file) return;
-  const img = await createImageBitmap(file); const s = Math.min(1, 1600 / Math.max(img.width, img.height));
-  const c = Object.assign(document.createElement('canvas'), { width: Math.round(img.width * s), height: Math.round(img.height * s) });
-  c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
-  await api(`kit/${id}/immagine`, { method: 'POST', body: { dataUrl: c.toDataURL('image/jpeg', .88) } });
-  await reload(); render(false); openKit(id); toast('Foto salvata');
+  toast('Salvo la foto…');
+  try {
+    const img = await createImageBitmap(file); const s = Math.min(1, 1400 / Math.max(img.width, img.height));
+    const c = Object.assign(document.createElement('canvas'), { width: Math.round(img.width * s), height: Math.round(img.height * s) });
+    c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+    await api(`kit/${id}/immagine`, { method: 'POST', body: { dataUrl: c.toDataURL('image/jpeg', .84) } });
+    await reload(); render(false); openInquadra(id, true); toast('Foto salvata: ora inquadrala');
+  } catch (err) { toast(err.message); }
+}
+
+// ---------- Trova la foto: cerca online e scegli ----------
+async function openFotoCerca(id, testo) {
+  const k = DB.kit.find(x => x.id === id); if (!k) return;
+  const q = testo ?? [k.marca?.split('·')[0], k.linea?.split(/[(<]/)[0], k.nome, k.scala].filter(Boolean).join(' ').replace(/\s+/g, ' ').trim();
+  openDrawer(`<button class="btn small x" data-close>Chiudi ✕</button><div class="code">RICERCA FOTO</div><h1><b>Scegli la foto</b></h1>
+    <p class="sub">Ho cercato <b>${esc(k.nome)}</b> online. Tocca la foto giusta: la salvo nel cloud e poi la puoi inquadrare.</p>
+    <form class="row" id="fotoq"><input class="inl wide" name="q" value="${esc(q)}" aria-label="Cosa cercare"><button class="btn small">Cerca</button></form>
+    <div class="fotogrid" id="fotogrid"><div class="caric"><i></i>Cerco le foto…</div></div>
+    <p class="muted small">Le foto trovate appartengono ai rispettivi siti: le usiamo solo nel tuo archivio personale.</p>`);
+  $('#fotoq').onsubmit = e => { e.preventDefault(); openFotoCerca(id, e.target.q.value.trim()); };
+  if (!CLOUD) { $('#fotogrid').innerHTML = `<div class="empty">La ricerca automatica funziona nell'app online. <a target="_blank" rel="noopener" href="https://www.google.com/search?tbm=isch&q=${encodeURIComponent(q)}">Cerca su Google ↗</a></div>`; return; }
+  try {
+    const r = await api('foto-cerca?q=' + encodeURIComponent(q));
+    const g = $('#fotogrid'); if (!g) return;
+    g.innerHTML = r.foto.length ? r.foto.map((f, n) => `<button class="fcand" data-sceglifoto="${esc(f.img)}" style="--i:${n}" title="${esc(f.titolo || '')}">
+        <img src="${esc(f.thumb)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.closest('.fcand').remove()">${f.w ? `<span>${f.w}×${f.h}</span>` : ''}</button>`).join('')
+      : '<div class="empty">Non ho trovato foto. Prova a scrivere il nome in un altro modo (es. "MGEX Strike Freedom").</div>';
+    $$('[data-sceglifoto]', g).forEach(b => b.onclick = async () => {
+      $$('.fcand', g).forEach(x => x.classList.toggle('dim', x !== b)); b.classList.add('caricando');
+      try { await api(`kit/${id}/immagine-url`, { method: 'POST', body: { url: b.dataset.sceglifoto } }); await reload(); render(false); openInquadra(id, true); toast('Foto salvata: ora inquadrala'); }
+      catch (err) { b.classList.remove('caricando'); $$('.fcand', g).forEach(x => x.classList.remove('dim')); toast(err.message + ' · prova un\'altra foto'); }
+    });
+  } catch (err) { const g = $('#fotogrid'); if (g) g.innerHTML = `<div class="empty">${esc(err.message)}</div>`; }
+}
+
+// ---------- Inquadra la foto: trascina, ingrandisci, rimpicciolisci ----------
+function openInquadra(id, appenaSalvata = false) {
+  const k = DB.kit.find(x => x.id === id); if (!k?.immagine) return;
+  const f = { x: 50, y: 50, z: 1, tutta: false, ...(k.foto || {}) };
+  openDrawer(`<button class="btn small x" data-close>Chiudi ✕</button><div class="code">INQUADRATURA</div><h1><b>Inquadra la foto</b></h1>
+    <p class="sub">${appenaSalvata ? 'Foto salvata! ' : ''}Trascina la foto per centrarla. Per ingrandire usa la barra, la rotellina del mouse o due dita.</p>
+    <div class="cornice brk" id="cornice"><img src="${esc(k.immagine)}" alt="" draggable="false"><div class="mirino"></div></div>
+    <div class="zoomrow"><button class="btn small" data-z="-">－</button><input type="range" id="zoom" min="1" max="4" step="0.01" value="${f.z}" aria-label="Zoom"><button class="btn small" data-z="+">＋</button></div>
+    <div class="row"><button class="btn small" data-centra>⊙ Centra</button><button class="btn small ${f.tutta ? 'on' : ''}" data-tutta>${f.tutta ? '▣ Riempi il riquadro' : '▢ Mostra tutta la foto'}</button>
+      <span style="flex:1"></span><button class="btn small" data-cercafoto="${esc(id)}">Cambia foto</button></div>
+    <div class="row" style="margin-top:18px"><button class="btn pri" data-salvainq>Salva inquadratura</button><button class="btn" data-annullainq>Annulla</button></div>`);
+  const c = $('#cornice'), img = $('img', c), zoom = $('#zoom');
+  const applica = () => { img.style.cssText = vistaFoto(f); zoom.value = f.z; };
+  applica();
+  const punti = new Map(); let inizio = null;
+  const lim = v => Math.max(0, Math.min(100, v));
+  c.addEventListener('pointerdown', e => { c.setPointerCapture(e.pointerId); punti.set(e.pointerId, e); inizio = { f: { ...f }, punti: new Map(punti) }; });
+  c.addEventListener('pointermove', e => {
+    if (!punti.has(e.pointerId)) return; punti.set(e.pointerId, e);
+    const r = c.getBoundingClientRect(), ps = [...punti.values()], ps0 = [...inizio.punti.values()];
+    if (ps.length === 1 && ps0.length === 1) {
+      // trascinare a destra sposta la foto a destra = si vede di più la parte sinistra
+      const k2 = 100 / f.z;
+      f.x = lim(inizio.f.x - (ps[0].clientX - ps0[0].clientX) / r.width * k2 * 1.6);
+      f.y = lim(inizio.f.y - (ps[0].clientY - ps0[0].clientY) / r.height * k2 * 1.6);
+    } else if (ps.length >= 2 && ps0.length >= 2) {
+      const d = (a, b) => Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+      f.z = Math.max(1, Math.min(4, inizio.f.z * d(ps[0], ps[1]) / Math.max(10, d(ps0[0], ps0[1]))));
+    }
+    applica();
+  });
+  const fine = e => { punti.delete(e.pointerId); inizio = { f: { ...f }, punti: new Map(punti) }; };
+  c.addEventListener('pointerup', fine); c.addEventListener('pointercancel', fine);
+  c.addEventListener('wheel', e => { e.preventDefault(); f.z = Math.max(1, Math.min(4, f.z * (e.deltaY < 0 ? 1.08 : 1 / 1.08))); applica(); }, { passive: false });
+  zoom.oninput = () => { f.z = +zoom.value; applica(); };
+  $$('[data-z]').forEach(b => b.onclick = () => { f.z = Math.max(1, Math.min(4, f.z + (b.dataset.z === '+' ? .25 : -.25))); applica(); });
+  $('[data-centra]').onclick = () => { Object.assign(f, { x: 50, y: 50, z: 1 }); applica(); };
+  $('[data-tutta]').onclick = e => { f.tutta = !f.tutta; e.target.textContent = f.tutta ? '▣ Riempi il riquadro' : '▢ Mostra tutta la foto'; applica(); };
+  $('[data-annullainq]').onclick = () => openKit(id);
+  $('[data-salvainq]').onclick = async () => {
+    const foto = { x: Math.round(f.x * 10) / 10, y: Math.round(f.y * 10) / 10, z: Math.round(f.z * 100) / 100, tutta: f.tutta };
+    try { await api('kit/' + id, { method: 'PATCH', body: { foto } }); await reload(); render(false); openKit(id); toast('Inquadratura salvata'); } catch (err) { toast(err.message); }
+  };
 }
 
 function openNuovoKit() {
@@ -171,7 +258,7 @@ function openNuovoKit() {
       <div class="row w"><button class="btn pri">Aggiungi all'hangar</button></div></form>`);
   $('#newkit').onsubmit = async e => {
     e.preventDefault(); const k = await api('kit', { method: 'POST', body: Object.fromEntries(new FormData(e.target)) });
-    await reload(); render(false); openKit(k.id); toast('Kit aggiunto');
+    await reload(); render(false); toast('Kit aggiunto'); CLOUD ? openFotoCerca(k.id) : openKit(k.id);
   };
 }
 
@@ -194,15 +281,26 @@ function openNuovoProdotto() {
 
 async function openTelefono() {
   if (CLOUD) {
-    const st = statoRete();
-    openDrawer(`<button class="btn small x" data-close>Chiudi ✕</button><div class="code">APP</div><h1><b>Installa e account</b></h1>
-      <h2>Installa sul telefono (Android)</h2>
-      ${installa ? `<button class="btn pri" data-installa>📲 Installa Barbatos Atelier</button>` : `<ol class="howto"><li>Apri questa pagina con <b>Chrome</b>.</li><li>Tocca i tre puntini in alto a destra.</li><li>Scegli <b>"Installa app"</b> (o "Aggiungi a schermata Home").</li></ol>`}
-      <div class="note">Una volta installata si apre come un'app e funziona anche senza internet: le modifiche si salvano sul telefono e vanno nel cloud appena torni online.</div>
+    const st = statoRete(), ora = d => d ? new Date(d).toLocaleString('it-IT', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '—';
+    const standalone = matchMedia('(display-mode: standalone)').matches;
+    const telefono = /android|iphone|ipad/i.test(navigator.userAgent);
+    openDrawer(`<button class="btn small x" data-close>Chiudi ✕</button><div class="code">SISTEMA</div><h1><b>Account</b> e app</h1>
+      <h2>Sincronizzazione</h2>
+      <div class="syncbox"><span class="live ${!st.online ? 'off' : st.errore ? 'err' : st.pendente || st.inCorso ? 'wait' : ''}"><i></i>${!st.online ? 'OFFLINE' : st.errore ? 'ERRORE' : st.pendente || st.inCorso ? 'SINCRONIZZO' : 'TUTTO SALVATO'}</span>
+        <div class="muted small">Ultimo controllo: ${ora(st.ultimaSync)} · ultima modifica nel cloud: ${ora(st.aggiornatoCloud)}</div>
+        ${st.errore ? `<div class="note ipotesi">${esc(st.errore)}</div>` : ''}
+        <button class="btn small" data-syncora>↻ Sincronizza adesso</button></div>
+      <p class="muted small">PC e telefono usano lo stesso archivio: quello che cambi su uno arriva sull'altro da solo in pochi secondi. Senza internet le modifiche restano sul dispositivo e partono appena torni online.</p>
+      <h2>${standalone ? 'App installata' : telefono ? 'Installa sul telefono' : 'Installa sul PC'}</h2>
+      ${standalone ? '<p class="lead">Stai già usando l\'app installata. 👍</p>' : installa ? `<button class="btn pri" data-installa>📲 Installa Barbatos Atelier</button>` : telefono
+        ? `<ol class="howto"><li>Apri questa pagina con <b>Chrome</b>.</li><li>Tocca i tre puntini in alto a destra.</li><li>Scegli <b>"Installa app"</b> (o "Aggiungi a schermata Home").</li></ol>`
+        : `<ol class="howto"><li>Apri questa pagina con <b>Chrome</b> o <b>Edge</b>.</li><li>Nella barra dell'indirizzo, a destra, clicca l'icona <b>⊕ Installa</b> (o menu ⋯ → App → Installa).</li><li>Trovi Barbatos Atelier nel menu Start e sul desktop, come un programma.</li></ol>`}
       <h2>Account</h2><p class="lead">Collegato come <b>${esc(st.utente || '—')}</b>.</p>
-      <div class="row"><label class="btn small">⬆ Importa i dati dal PC (atelier.json)<input type="file" accept=".json,application/json" hidden data-archivio></label>
-        <a class="btn small" href="#" data-esporta>⬇ Scarica una copia dei dati</a><button class="btn small danger" data-esci>Esci</button></div>
-      <div class="note">"Importa" sostituisce i dati di questa app con quelli del file <b>data\\atelier.json</b> che trovi nella cartella Barbatos Atelier sul Desktop.</div>`);
+      <div class="row"><a class="btn small" href="#" data-esporta>⬇ Scarica una copia di sicurezza</a>
+        <label class="btn small">⬆ Ripristina da file<input type="file" accept=".json,application/json" hidden data-archivio></label>
+        <button class="btn small danger" data-esci>Esci</button></div>
+      <h2>Versione ${APP_VER}</h2><ul class="novita">${NOVITA.map(n => `<li>${esc(n)}</li>`).join('')}</ul>
+      <p class="muted small">Gli aggiornamenti arrivano da soli: quando apri l'app con internet prende sempre l'ultima versione.</p>`);
     return;
   }
   const r = await api('rete').catch(() => ({ telefono: false, indirizzi: [] }));
@@ -216,6 +314,16 @@ async function openTelefono() {
     <h2>Solo Wi-Fi di casa</h2>
     ${r.telefono ? `<p class="lead">Apri questo indirizzo sul telefono (stesso Wi-Fi, PC acceso):</p>${r.indirizzi.map(a => `<div class="addr mono">${esc(a)}</div>`).join('')}`
     : `<ol class="howto"><li>Chiudi la finestra nera dell'app.</li><li>Fai doppio clic su <b>avvia-telefono.bat</b>.</li><li>Se Windows chiede il permesso del firewall: <b>"Reti private"</b> → <b>Consenti</b>.</li><li>Riapri questa finestra per vedere l'indirizzo.</li></ol>`}`);
+}
+
+function openAggiungi() {
+  openDrawer(`<button class="btn small x" data-close>Chiudi ✕</button><div class="code">NUOVO</div><h1><b>Cosa vuoi aggiungere?</b></h1>
+    <div class="azioni">
+      <a class="azione brk" href="/fatture/fatture.html#carica"><span>📄</span><b>Carica una fattura</b><small>PDF, screenshot o foto della ricevuta: la leggo io e aggiorno magazzino, kit e spese.</small></a>
+      <button class="azione brk" data-addprod><span>🧰</span><b>Materiale senza fattura</b><small>Comprato in negozio o regalato: marker, colle, attrezzi…</small></button>
+      <button class="azione brk" data-add><span>🤖</span><b>Kit senza fattura</b><small>Un kit che hai già o che ti hanno regalato.</small></button>
+      <button class="azione brk" data-addlista><span>📝</span><b>Promemoria nella lista della spesa</b><small>Una cosa da ricordarti di comprare.</small></button>
+    </div>`);
 }
 
 // ---------- GUIDA ----------
@@ -368,7 +476,7 @@ function viewOrdini() {
       <span class="pill ${o.stato === 'consegnato' ? 'ok' : 'arrivo'}">${o.stato === 'consegnato' ? 'Consegnato' : 'In arrivo' + (o.arrivo_previsto ? ' · ' + dataIt(o.arrivo_previsto) : '')}</span>
       <span class="tot">${eur(o.totale_eur)}</span></summary>
       <div class="inner">
-        <table class="table"><thead><tr><th>Codice</th><th>Articolo</th><th class="n">Q.tà</th><th class="n">Prezzo</th><th class="n">Totale</th></tr></thead><tbody>
+        <div class="tw"><table class="table"><thead><tr><th>Codice</th><th>Articolo</th><th class="n">Q.tà</th><th class="n">Prezzo</th><th class="n">Totale</th></tr></thead><tbody>
         ${righe.map(r => `<tr><td class="mono muted">${esc(r.codice)}</td><td>${esc(r.descrizione)} ${r.tipo === 'kit' ? '<span class="pill">kit</span>' : ''}</td>
           <td class="n">${r.qta}</td><td class="n">${money(r.prezzo_unit, o.valuta)}</td><td class="n">${money(r.totale, o.valuta)}</td></tr>`).join('')}
         ${o.spedizione ? `<tr><td></td><td class="muted">Spedizione</td><td></td><td></td><td class="n">${money(o.spedizione, o.valuta)}</td></tr>` : ''}
@@ -376,7 +484,7 @@ function viewOrdini() {
         ${o.altri_costi ? `<tr><td></td><td class="muted">Altri costi (commissioni)</td><td></td><td></td><td class="n">${money(o.altri_costi, o.valuta)}</td></tr>` : ''}
         ${o.sconti ? `<tr><td></td><td class="muted">Sconti</td><td></td><td></td><td class="n">−${money(o.sconti, o.valuta)}</td></tr>` : ''}
         <tr><td></td><td><b>Totale</b></td><td></td><td></td><td class="n"><b>${money(o.totale, o.valuta)}</b>${o.valuta !== 'EUR' ? `<br><span class="muted">≈ ${eur(o.totale_eur)}</span>` : ''}</td></tr>
-        </tbody></table>
+        </tbody></table></div>
         ${note.map(n => `<div class="note ${/IPOTESI/.test(n) ? 'ipotesi' : ''}">${esc(n)}</div>`).join('')}
         <div class="row" style="margin-top:12px">
           ${o.stato !== 'consegnato' ? `<button class="btn small" data-consegnato="${esc(o.id)}">✓ Segna come consegnato</button>` : `<button class="btn small" data-inarrivo="${esc(o.id)}">Rimetti "in arrivo"</button>`}
@@ -388,22 +496,55 @@ function viewOrdini() {
 }
 
 // ---------- MATERIALI ----------
-function viewMateriali() {
+let CERCA_MAT = '';
+const NON_SI_CONSUMA = ['Attrezzi', 'Pennelli', 'Set'];
+function listaMateriali() {
+  const q = norm(CERCA_MAT);
+  const trova = p => !q || [p.nome, p.codice, p.marca, p.categoria, p.note].some(v => norm(v).includes(q));
+  const prodotti = DB.prodotti.filter(trova);
+  if (!prodotti.length) return `<div class="empty">${CERCA_MAT ? `Nel magazzino non c'è niente che corrisponda a "<b>${esc(CERCA_MAT)}</b>": <b>non ce l'hai</b>.` : 'Il magazzino è vuoto.'}</div>`;
   const cats = {};
-  DB.prodotti.forEach(p => (cats[p.categoria] ||= []).push(p));
+  prodotti.forEach(p => (cats[p.categoria || 'Altro'] ||= []).push(p));
+  return Object.keys(cats).sort((a, b) => (a === 'Set') - (b === 'Set') || a.localeCompare(b)).map(c => `<h2>${esc(c)} <span class="muted">${cats[c].length}</span></h2>
+    <div class="mlist">${cats[c].sort((a, b) => a.nome.localeCompare(b.nome)).map(p => {
+      const arr = inArrivo(p), consumo = !NON_SI_CONSUMA.includes(p.categoria);
+      return `<div class="mitem brk ${p.livello === 'finito' ? 'fin' : ''}">
+        <div class="mtxt"><b>${esc(p.nome)}</b>
+          <div class="muted small">${[p.codice && `<span class="mono">${esc(p.codice)}</span>`, esc(p.marca), p.note && esc(p.note)].filter(Boolean).join(' · ')}${arr ? ' · <span class="warnt">in arrivo</span>' : ''}</div></div>
+        <div class="mact">
+          ${p.categoria === 'Set' ? '<span class="muted small">Confezione</span>' : `<span class="qta" title="Quanti pezzi hai"><button data-qta="-1" data-p="${esc(p.id)}" aria-label="Uno in meno">−</button><b>${p.qta_totale}</b><button data-qta="1" data-p="${esc(p.id)}" aria-label="Uno in più">+</button></span>`}
+          ${consumo ? `<span class="lev">${LIVELLI.map(([v, l]) => `<button class="${p.livello === v ? 'on ' + v : ''}" data-liv="${v}" data-p="${esc(p.id)}">${l}</button>`).join('')}</span>` : ''}
+          <button class="btn small ghost" data-editprod="${esc(p.id)}" aria-label="Modifica">✎</button>
+        </div></div>`; }).join('')}</div>`).join('');
+}
+function viewMateriali() {
   const daRicomprare = DB.prodotti.filter(p => p.livello === 'basso' || p.livello === 'finito');
-  const mancanti = Object.entries(PRODOTTI).filter(([, v]) => !v.dentro);
-  return `${titolo('SYS·04 / MAGAZZINO', 'MAGAZZINO', '', 'Colle, marker, liquidi, attrezzi. Quando un prodotto sta finendo segnalo qui: finisce nella lista "da ricomprare".')}
-  <div class="tiles">${tile('Prodotti diversi', DB.prodotti.length)}${tile('Pezzi totali', DB.prodotti.reduce((a, p) => a + p.qta_totale, 0))}${tile('Da ricomprare', daRicomprare.length)}</div>
-  <div class="row"><button class="btn" data-addprod>＋ Aggiungi un materiale a mano</button><span class="muted small">Per cose comprate senza fattura o regalate.</span></div>
-  <h2>Da comprare o ricomprare</h2><div class="panel"><table class="table"><tbody>
-    ${daRicomprare.map(p => `<tr><td>${esc(p.nome)}</td><td class="mono muted">${esc(p.codice)}</td><td class="n">${p.livello === 'finito' ? 'Finito' : 'Quasi finito'}</td></tr>`).join('')}
-    ${mancanti.map(([, v]) => `<tr><td>${esc(v.nome)}</td><td class="muted" colspan="2">${esc(v.compra)}</td></tr>`).join('')}
-  </tbody></table></div>
-  ${Object.keys(cats).sort().map(c => `<h2>${esc(c)}</h2><div class="panel"><table class="table mat"><thead><tr><th>Prodotto</th><th>Codice</th><th class="n">Q.tà</th><th>Quanto ne resta</th></tr></thead><tbody>
-    ${cats[c].map(p => `<tr><td>${esc(p.nome)}<br><span class="muted" style="font-size:12px">${esc(p.marca)}${p.note ? ' · ' + esc(p.note) : ''}${inArrivo(p) ? ' · <span class="warnt">in arrivo</span>' : ''}</span></td><td class="mono muted">${esc(p.codice)}</td><td class="n">${p.qta_totale}</td>
-      <td>${p.categoria === 'Set' ? '<span class="muted">Confezione: i pezzi sono elencati uno per uno</span>' : ['Attrezzi', 'Pennelli'].includes(p.categoria) ? '<span class="muted">Attrezzo: non si consuma</span>' : `<span class="lev">${LIVELLI.map(([v, l]) => `<button class="${p.livello === v ? 'on ' + v : ''}" data-liv="${v}" data-p="${esc(p.id)}">${l}</button>`).join('')}</span>`}</td></tr>`).join('')}
-  </tbody></table></div>`).join('')}`;
+  return `${titolo('SYS·04 / MAGAZZINO', 'MAGAZZINO', '', 'Colle, marker, liquidi e attrezzi che hai. In negozio cerca qui il nome o il codice: vedi subito se ce l\'hai già.')}
+  <div class="tiles">${tile('Prodotti diversi', DB.prodotti.length)}${tile('Pezzi totali', DB.prodotti.reduce((a, p) => a + (+p.qta_totale || 0), 0))}${tile('Da ricomprare', daRicomprare.length)}</div>
+  <div class="cerca brk"><span>⌕</span><input id="cercamat" type="search" placeholder="Cerca: es. GM302, colla, top coat…" value="${esc(CERCA_MAT)}" autocomplete="off" enterkeyhint="search"></div>
+  <div class="row"><button class="btn small" data-addprod>＋ Aggiungi un materiale</button><a class="btn small" href="/fatture/fatture.html">📄 Carica una fattura</a><a class="btn small" href="#/spesa">🛒 Cosa mi manca</a></div>
+  <div id="matlista">${listaMateriali()}</div>`;
+}
+function openModProdotto(id) {
+  const p = DB.prodotti.find(x => x.id === id); if (!p) return;
+  const cats = [...new Set(DB.prodotti.map(x => x.categoria).concat(['Attrezzi', 'Marker', 'Panel liner', 'Top coat', 'Colla', 'Decal', 'Pennelli', 'Diluente', 'Levigatura', 'Consumabili', 'Set', 'Altro']))].sort();
+  const righe = DB.righe.filter(r => r.prodotto_id === id);
+  openDrawer(`<button class="btn small x" data-close>Chiudi ✕</button><div class="code">ARSENALE</div><h1><b>${esc(p.nome)}</b></h1>
+    ${righe.length ? `<p class="sub">Comprato in: ${righe.map(r => { const o = DB.ordini.find(x => x.id === r.ordine_id); return o ? `${esc(negozio(o.negozio_id).nome)} (${dataIt(o.data)}, ${r.qta} pz)` : ''; }).filter(Boolean).join(', ')}</p>` : '<p class="sub">Aggiunto a mano, senza fattura.</p>'}
+    <form class="form" id="modprod">
+      <label class="w">Nome<input name="nome" required value="${esc(p.nome)}"></label>
+      <label>Codice<input name="codice" value="${esc(p.codice)}"></label><label>Marca<input name="marca" value="${esc(p.marca)}"></label>
+      <label>Categoria<select name="categoria">${cats.map(c => `<option ${c === p.categoria ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></label>
+      <label>Quantità<input name="qta_totale" type="number" min="0" value="${p.qta_totale}"></label>
+      <label class="w">Note<input name="note" value="${esc(p.note)}"></label>
+      <div class="row w"><button class="btn pri">Salva</button><span style="flex:1"></span>${righe.length ? '' : '<button type="button" class="btn small danger" data-delprod>Elimina</button>'}</div></form>`);
+  $('#modprod').onsubmit = async e => {
+    e.preventDefault(); const b = Object.fromEntries(new FormData(e.target)); b.qta_totale = Math.max(0, +b.qta_totale || 0);
+    try { await api('prodotti/' + id, { method: 'PATCH', body: b }); await reload(); closeDrawer(); render(false); toast('Salvato'); } catch (err) { toast(err.message); }
+  };
+  const del = $('[data-delprod]');
+  if (del) del.onclick = async () => { if (!confirm(`Eliminare "${p.nome}" dal magazzino?`)) return;
+    try { await api('prodotti/' + id, { method: 'DELETE' }); await reload(); closeDrawer(); render(false); toast('Eliminato'); } catch (err) { toast(err.message); } };
 }
 
 // ---------- SPESE ----------
@@ -461,10 +602,19 @@ function render(anim = true) {
 
 document.addEventListener('click', async e => {
   if (e.target.id === 'drawer') return closeDrawer();
-  const t = e.target.closest('[data-installa],[data-esci],[data-esporta],[data-spesakit],[data-comprato],[data-ricomprato],[data-delvoce],[data-telefono],[data-addprod],[data-kit],[data-add],[data-close],[data-liv],[data-consegnato],[data-inarrivo],[data-tab],[data-metodo],[data-passo],[data-stop]');
+  const t = e.target.closest('[data-cercafoto],[data-inquadra],[data-account],[data-fab],[data-syncora],[data-qta],[data-editprod],[data-addlista],[data-installa],[data-esci],[data-esporta],[data-spesakit],[data-comprato],[data-ricomprato],[data-delvoce],[data-telefono],[data-addprod],[data-kit],[data-add],[data-close],[data-liv],[data-consegnato],[data-inarrivo],[data-tab],[data-metodo],[data-passo],[data-stop]');
   if (!t) return;
   if ('stop' in t.dataset) return; // link dentro una card
   try {
+    if (t.dataset.cercafoto) { e.stopPropagation(); return openFotoCerca(t.dataset.cercafoto); }
+    if (t.dataset.inquadra) return openInquadra(t.dataset.inquadra);
+    if ('account' in t.dataset) return openTelefono();
+    if ('fab' in t.dataset) return openAggiungi();
+    if ('syncora' in t.dataset) { t.disabled = true; t.textContent = 'Sincronizzo…'; await sincronizzaOra(); return openTelefono(); }
+    if (t.dataset.qta) { const p = DB.prodotti.find(x => x.id === t.dataset.p); const q = Math.max(0, (+p.qta_totale || 0) + +t.dataset.qta);
+      await api('prodotti/' + p.id, { method: 'PATCH', body: { qta_totale: q } }); await reload(); aggiornaMateriali(); return; }
+    if (t.dataset.editprod) return openModProdotto(t.dataset.editprod);
+    if ('addlista' in t.dataset) { closeDrawer(); location.hash = '#/spesa'; setTimeout(() => { const i = $('#nuovavoce input'); i?.scrollIntoView({ block: 'center' }); i?.focus(); }, 300); return; }
     if ('installa' in t.dataset) { e.preventDefault(); installa?.prompt(); }
     else if ('esci' in t.dataset) { if (confirm('Uscire dall\'account su questo dispositivo?')) await esci(); }
     else if ('esporta' in t.dataset) { e.preventDefault(); const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(new Blob([JSON.stringify(DB, null, 2)], { type: 'application/json' })), download: 'atelier.json' }); a.click(); }
@@ -491,7 +641,7 @@ document.addEventListener('click', async e => {
       const y = scrollY; await salvaGuida(k, g); render(false); scrollTo(0, y);
       if (t.dataset.passo) $(`[data-passo="${t.dataset.passo}"]`)?.closest('.pstep')?.classList.add('flash');
     }
-    else if (t.dataset.liv) { await api('prodotti/' + t.dataset.p, { method: 'PATCH', body: { livello: t.dataset.liv } }); await reload(); render(false); }
+    else if (t.dataset.liv) { await api('prodotti/' + t.dataset.p, { method: 'PATCH', body: { livello: t.dataset.liv } }); await reload(); aggiornaMateriali(); }
     else if (t.dataset.consegnato) { await api('ordini/' + t.dataset.consegnato, { method: 'PATCH', body: { stato: 'consegnato' } }); await reload(); render(false); toast('Consegnato: i kit sono ora "da montare"'); }
     else if (t.dataset.inarrivo) { await api('ordini/' + t.dataset.inarrivo, { method: 'PATCH', body: { stato: 'in_arrivo' } }); await reload(); render(false); }
   } catch (err) { toast(err.message); }
@@ -515,16 +665,30 @@ document.addEventListener('change', async e => {
   if (!(cambio > 0)) return;
   await api('ordini/' + id, { method: 'PATCH', body: { cambio_eur: +cambio.toFixed(4) } }); await reload(); render(false); toast('Cambio aggiornato');
 });
+function aggiornaMateriali() { const l = $('#matlista'); if (l) l.innerHTML = listaMateriali(); else render(false); }
+document.addEventListener('input', e => { if (e.target.id === 'cercamat') { CERCA_MAT = e.target.value; $('#matlista').innerHTML = listaMateriali(); } });
 document.addEventListener('keydown', e => { if (e.key === 'Escape') closeDrawer(); });
 window.addEventListener('hashchange', () => { $('#drawer').hidden = true; if (!location.hash.startsWith('#/guida/')) TAB = 'metodo'; render(); scrollTo(0, 0); });
 
 // Indicatore in alto: online / offline / modifiche da sincronizzare
 function aggiornaSync(st) {
-  const l = $('.live'); if (!l) return;
-  l.className = 'live ' + (!st.online ? 'off' : st.pendente ? 'wait' : '');
-  l.innerHTML = `<i></i>${!st.online ? 'OFFLINE' : st.pendente ? 'SINCRONIZZO' : 'SALVATO'}`;
-  l.title = st.errore ? 'Errore di salvataggio: ' + st.errore : !st.online ? 'Senza internet: le modifiche si salvano sul telefono e vanno nel cloud appena torni online.' : '';
+  const l = $('.top .live'); if (!l) return;
+  const stato = !st.online ? 'off' : st.errore ? 'err' : st.pendente || st.inCorso ? 'wait' : '';
+  l.className = 'live ' + stato;
+  l.innerHTML = `<i></i><span>${{ off: 'OFFLINE', err: 'ERRORE', wait: 'SINCRONIZZO' }[stato] || 'SALVATO'}</span>`;
+  l.title = st.errore ? 'Non riesco a salvare nel cloud: ' + st.errore + ' (riprovo da solo)' : !st.online ? 'Senza internet: le modifiche restano qui e partono appena torni online.' : st.pendente ? 'Sto inviando le modifiche…' : 'Tutto salvato nel cloud';
 }
+// Un altro dispositivo ha salvato: ricarico i dati e ridisegno la pagina senza perdere il punto
+let ridisegno = null;
+window.addEventListener('atelier-dati', () => {
+  clearTimeout(ridisegno);
+  ridisegno = setTimeout(async () => {
+    const attivo = document.activeElement;
+    if (attivo && /INPUT|TEXTAREA|SELECT/.test(attivo.tagName) && !$('#drawer').hidden) return; // stai scrivendo in una scheda: aspetto
+    await reload(); const y = scrollY;
+    if (attivo?.id === 'cercamat') aggiornaMateriali(); else { render(false); scrollTo(0, y); }
+  }, 250);
+});
 let installa = null;
 window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installa = e; });
 
@@ -540,10 +704,10 @@ function boot() {
   if (RIDOTTO || sessionStorage.getItem('boot')) return Promise.resolve();
   sessionStorage.setItem('boot', '1');
   const b = document.createElement('div'); b.className = 'boot';
-  const righe = ['ATELIER SYSTEM v2 ........ ONLINE', 'COLLEGAMENTO ARCHIVIO ..... OK', 'HANGAR ...................... SCANSIONE', 'GUIDA DI MONTAGGIO ........ PRONTA', 'ALL SYSTEMS NOMINAL'];
-  b.innerHTML = `<div class="boot-in"><img src="/logo-grande.svg" alt="Barbatos Atelier" class="boot-logo"><div class="boot-lines">${righe.map((r, i) => `<div style="--d:${.25 + i * .22}s">${r}</div>`).join('')}</div><div class="boot-bar"><i></i></div></div>`;
+  const righe = ['ATELIER SYSTEM v' + APP_VER + ' .... ONLINE', 'COLLEGAMENTO ARCHIVIO ..... OK', 'HANGAR ...................... SCANSIONE', 'GUIDA DI MONTAGGIO ........ PRONTA', 'ALL SYSTEMS NOMINAL'];
+  b.innerHTML = `<div class="boot-in"><img src="/logo-grande.svg" alt="Barbatos Atelier" class="boot-logo"><div class="boot-lines">${righe.map((r, i) => `<div style="--d:${.15 + i * .16}s">${r}</div>`).join('')}</div><div class="boot-bar"><i></i></div></div>`;
   document.body.append(b);
-  return new Promise(res => { const fine = () => { b.classList.add('out'); setTimeout(() => b.remove(), 500); res(); }; const t = setTimeout(fine, 2100); b.onclick = () => { clearTimeout(t); fine(); }; });
+  return new Promise(res => { const fine = () => { b.classList.add('out'); setTimeout(() => b.remove(), 500); res(); }; const t = setTimeout(fine, 1500); b.onclick = () => { clearTimeout(t); fine(); }; });
 }
 
 (async () => {
@@ -554,4 +718,7 @@ function boot() {
   render();
   if (!CLOUD) api('versione').then(v => { if (v.versione !== APP_VER) avvisoRiavvio(); }).catch(avvisoRiavvio);
   else { aggiornaSync(statoRete()); window.addEventListener('atelier-sync', e => aggiornaSync(e.detail)); }
+  const vista = localStorage.getItem('atelier-ver-vista');
+  if (vista && vista !== APP_VER) setTimeout(() => toast(`App aggiornata alla versione ${APP_VER} · novità in Account`, true), 600);
+  localStorage.setItem('atelier-ver-vista', APP_VER);
 })();

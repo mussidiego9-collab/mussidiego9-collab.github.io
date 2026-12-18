@@ -365,3 +365,15 @@ $('#scegli').onchange = e => { coda = []; caricaFile([...e.target.files]); e.tar
 // Ricontrolla da sola la cartella quando torni sulla pagina.
 document.addEventListener('visibilitychange', () => { if (!document.hidden && $('#revisione').hidden) carica(); });
 carica();
+
+// Arrivo dal pulsante "+ → Carica una fattura": evidenzio dove toccare.
+if (location.hash === '#carica') {
+  const d = $('#drop'); d.scrollIntoView({ block: 'center' }); d.classList.add('on');
+  setTimeout(() => d.classList.remove('on'), 2500);
+}
+// Indicatore di salvataggio in alto (versione online)
+window.addEventListener('atelier-sync', e => {
+  const l = document.querySelector('.top .live'), st = e.detail; if (!l) return;
+  const s = !st.online ? 'off' : st.errore ? 'err' : st.pendente || st.inCorso ? 'wait' : '';
+  l.className = 'live ' + s; l.innerHTML = `<i></i><span>${{ off: 'OFFLINE', err: 'ERRORE', wait: 'SINCRONIZZO' }[s] || 'SALVATO'}</span>`;
+});

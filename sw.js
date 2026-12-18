@@ -1,5 +1,5 @@
 // Service worker: rende l'app installabile e utilizzabile anche senza internet.
-const VER = 'atelier-v5';
+const VER = 'atelier-v6';
 const BASE = ['/', '/index.html', '/app.js', '/guida.js', '/cloud.js', '/config.js', '/migrazioni.js', '/style.css', '/logo.svg', '/logo-grande.svg',
   '/manifest.json', '/icona-192.png', '/icona-512.png', '/vendor/supabase.js',
   '/fatture/fatture.html', '/fatture/fatture.js', '/fatture/fatture.css', '/fatture/estrai.mjs', '/fatture/parser.mjs', '/fatture/preprocess.mjs', '/fatture/righe-pdf.mjs'];
@@ -13,6 +13,6 @@ self.addEventListener('fetch', e => {
     return;
   }
   // il resto: prima la rete (per avere gli aggiornamenti), se non c'è la copia salvata
-  e.respondWith(fetch(e.request).then(res => { const c = res.clone(); caches.open(VER).then(x => x.put(e.request, c)); return res; })
+  e.respondWith(fetch(u.href, { cache: 'no-cache', credentials: 'same-origin' }).then(res => { if (res.ok) { const c = res.clone(); caches.open(VER).then(x => x.put(e.request, c)); } return res; })
     .catch(() => caches.match(e.request).then(r => r || caches.match('/index.html'))));
 });
