@@ -11,8 +11,9 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 const eur = n => (+n || 0).toLocaleString('it-IT', { style: 'currency', currency: 'EUR' });
 const money = (n, v) => v === 'EUR' ? eur(n) : `${(+n).toLocaleString('it-IT')} ${v === 'JPY' ? '¥' : esc(v)}`;
 const dataIt = d => d ? new Date(d + 'T12:00').toLocaleDateString('it-IT', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
-const APP_VER = '0.7.2';
+const APP_VER = '0.7.3';
 const NOVITA = [
+  'Hangar con ricerca, filtri (stato, Bandai o third party, grado, scala) e ordinamento per data d\'acquisto, prezzo, nome o stato.',
   'Lettore fatture migliorato: legge le ricevute dei negozi online (es. MetaLife, Shop Pay) con articoli, spedizione e totale.',
   'Nuova icona dell\'app (la testa del Barbatos): sul telefono e sul PC arriva da sola, oppure reinstallando l\'app.',
   'Nuova Home: il kit in evidenza con il pulsante "Riprendi da qui" che ti porta dritto allo step dove eri rimasto.',
@@ -90,33 +91,82 @@ function progresso(k) {
 }
 
 // ---------- HANGAR ----------
-function viewHangar() {
-  const kits = [...DB.kit].sort((a, b) => (a.tipo === 'figure') - (b.tipo === 'figure') || statoIdx(b.stato) - statoIdx(a.stato));
-  const veri = DB.kit.filter(k => k.tipo !== 'figure');
-  const montati = veri.filter(k => statoIdx(k.stato) >= statoIdx('montato')).length;
-  const arrivo = DB.kit.filter(k => k.stato === 'in_arrivo').length;
-  const spesaKit = DB.righe.filter(r => r.tipo === 'kit').reduce((a, r) => a + r.totale_eur, 0);
-  return `${titolo('SYS·01 / HANGAR', 'HANGAR', '', 'I tuoi kit e a che punto sei con ognuno. Clicca un kit per aprire la scheda, oppure la guida per montarlo.')}
-  <div class="tiles">${tile('Unità nell\'hangar', DB.kit.length)}${tile('Kit montati', montati, `su ${veri.length}`)}${tile('In arrivo', arrivo)}${tile('Speso in kit e figure', spesaKit, '', 'eur')}</div>
-  <h2>Unità registrate</h2>
-  <div class="grid">${kits.map((k, n) => {
-    const i = statoIdx(k.stato), o = ordineDi(k), pr = progresso(k);
-    const badge = k.stato === 'in_arrivo'
-      ? `<span class="badge arrivo">In arrivo${o?.arrivo_previsto ? ' · ' + dataIt(o.arrivo_previsto) : ''}</span>`
-      : `<span class="badge">${esc(nomeStato(k))}</span>`;
-    return `<article class="kit brk" data-kit="${esc(k.id)}" style="--i:${n}">
+// Ricerca, filtri e ordinamento (restano finché l'app è aperta)
+const HK = { q: '', ordine: 'recenti', stato: '', marca: '', grado: '', scala: '', aperto: false };
+const TERZI = k => !/bandai|tamashii|premium bandai|p-bandai/i.test(k.marca || '');
+function gradoDi(k) {
+  if (k.tipo === 'figure') return 'Figure';
+  const m = `${k.linea || ''} ${k.nome || ''}`.match(/\b(MGEX|MGSD|PG|MG|RG|HGUC|HG|EG|SDEX|SD|RE\/100|FM|Full Mechanics|RMD|MB)\b/i);
+  if (m) { const g = m[1].toUpperCase(); return g === 'HGUC' ? 'HG' : g === 'FULL MECHANICS' ? 'FM' : g; }
+  return (k.linea || '').trim().split(/[\s(·,]+/)[0] || 'Altro';
+}
+const dataKit = k => ordineDi(k)?.data || k.storico?.[0]?.data || '';
+const GRUPPI_STATO = { arrivo: ['in_arrivo'], montare: ['da_montare'], corso: ['in_montaggio', 'montato', 'panel_lining', 'decal'], finiti: ['top_coat'] };
+function kitFiltrati() {
+  const q = norm(HK.q);
+  let l = DB.kit.filter(k => (!q || [k.nome, k.marca, k.linea, k.serie, k.scala, k.note, gradoDi(k), nomeStato(k)].some(v => norm(v).includes(q)))
+    && (!HK.stato || (HK.stato === 'figure' ? k.tipo === 'figure' : k.tipo !== 'figure' && GRUPPI_STATO[HK.stato].includes(k.stato)))
+    && (!HK.marca || (HK.marca === 'terzi') === TERZI(k))
+    && (!HK.grado || gradoDi(k) === HK.grado)
+    && (!HK.scala || (k.scala || '—') === HK.scala));
+  const pz = k => prezzoKit(k) ?? -1;
+  const ord = {
+    recenti: (a, b) => dataKit(b).localeCompare(dataKit(a)), vecchi: (a, b) => (dataKit(a) || '9').localeCompare(dataKit(b) || '9'),
+    caro: (a, b) => pz(b) - pz(a), economico: (a, b) => (pz(a) < 0 ? 1e9 : pz(a)) - (pz(b) < 0 ? 1e9 : pz(b)),
+    nome: (a, b) => a.nome.localeCompare(b.nome), stato: (a, b) => (a.tipo === 'figure') - (b.tipo === 'figure') || statoIdx(b.stato) - statoIdx(a.stato),
+  }[HK.ordine];
+  return l.sort(ord);
+}
+const filtriAttivi = () => ['stato', 'marca', 'grado', 'scala'].filter(f => HK[f]).length;
+function cardKit(k, n) {
+  const i = statoIdx(k.stato), o = ordineDi(k), pr = progresso(k), prezzo = prezzoKit(k);
+  const badge = k.stato === 'in_arrivo'
+    ? `<span class="badge arrivo">In arrivo${o?.arrivo_previsto ? ' · ' + dataIt(o.arrivo_previsto) : ''}</span>`
+    : `<span class="badge">${esc(nomeStato(k))}</span>`;
+  return `<article class="kit brk" data-kit="${esc(k.id)}" style="--i:${n}">
       <div class="img">${kitImg(k)}${k.immagine ? '' : `<span class="nofoto" data-cercafoto="${esc(k.id)}">🔍 Trova la foto</span>`}<span class="sweep"></span>${badge}${/^1\/\d+$/.test(k.scala || '') ? `<span class="badge r">${esc(k.scala)}</span>` : k.tipo === 'figure' ? '<span class="badge r">Figure</span>' : ''}
-        <span class="unit">UNIT-${String(n + 1).padStart(2, '0')}</span></div>
+        <span class="unit">${esc(gradoDi(k))}${TERZI(k) ? ' · 3RD' : ''}</span></div>
       <div class="body"><div><div class="name">${esc(k.nome)}</div>
-        <div class="meta">${esc([k.marca, k.linea].filter(Boolean).join(' · '))}</div></div>
+        <div class="meta">${esc([k.marca, k.linea].filter(Boolean).join(' · '))}</div>
+        <div class="meta2">${[dataKit(k) && dataIt(dataKit(k)), prezzo != null && eur(prezzo)].filter(Boolean).join(' · ')}</div></div>
         ${k.tipo === 'figure' ? `<div class="track-label"><span>Action figure già finita</span><span>◆</span></div>` : `
         <div class="track">${STATI.slice(2).map((s, j) => `<i class="${j + 2 <= i ? 'on' : ''}" style="--j:${j}" title="${esc(s.nome)}"></i>`).join('')}</div>
         <div class="track-label"><span>${esc(STATI[i]?.nome)}</span><span>${pr ? `step ${pr.fatti}/${pr.totale}` : ''}</span></div>`}
         <a class="btn small go" href="#/guida/${esc(k.id)}" data-stop>${k.tipo === 'figure' ? 'Consigli di cura' : 'Apri la guida'} →</a>
       </div></article>`;
-  }).join('')}
-  <article class="kit add brk" data-add="1"><div>＋ Aggiungi un kit a mano</div></article></div>`;
 }
+function grigliaKit() {
+  const l = kitFiltrati();
+  return `<div class="kres muted small">${l.length === DB.kit.length ? `${l.length} ${l.length === 1 ? 'unità' : 'unità'}` : `${l.length} su ${DB.kit.length} unità`}${filtriAttivi() || HK.q ? ' · <button class="linkbtn" data-hkreset>Togli ricerca e filtri</button>' : ''}</div>
+  <div class="grid">${l.map(cardKit).join('') || `<div class="empty">Nessun kit corrisponde${HK.q ? ` a "<b>${esc(HK.q)}</b>"` : ''}. Prova a togliere qualche filtro.</div>`}
+  ${!HK.q && !filtriAttivi() ? '<article class="kit add brk" data-add="1"><div>＋ Aggiungi un kit a mano</div></article>' : ''}</div>`;
+}
+function filtriKit() {
+  const opz = (campo, voci) => `<div class="fgr"><span class="k">${{ stato: 'STATO', marca: 'MARCA', grado: 'GRADO', scala: 'SCALA' }[campo]}</span><div class="fch">${[['', 'Tutti'], ...voci].map(([v, l]) => `<button class="${HK[campo] === v ? 'on' : ''}" data-hkf="${campo}" data-v="${esc(v)}">${esc(l)}</button>`).join('')}</div></div>`;
+  const gradi = [...new Set(DB.kit.map(gradoDi))].sort(), scale = [...new Set(DB.kit.map(k => k.scala || '—'))].sort();
+  return `<div class="filtri ${HK.aperto ? '' : 'chiusi'}" id="hkfiltri">
+    ${opz('stato', [['arrivo', 'In arrivo'], ['montare', 'Da montare'], ['corso', 'In lavorazione'], ['finiti', 'Finiti'], ['figure', 'Action figure']])}
+    ${opz('marca', [['bandai', 'Bandai'], ['terzi', 'Third party']])}
+    ${opz('grado', gradi.map(g => [g, g]))}
+    ${scale.length > 1 ? opz('scala', scale.map(x => [x, x === '—' ? 'Non indicata' : x])) : ''}</div>`;
+}
+function viewHangar() {
+  const veri = DB.kit.filter(k => k.tipo !== 'figure');
+  const montati = veri.filter(k => statoIdx(k.stato) >= statoIdx('montato')).length;
+  const arrivo = DB.kit.filter(k => k.stato === 'in_arrivo').length;
+  const spesaKit = DB.righe.filter(r => r.tipo === 'kit').reduce((a, r) => a + r.totale_eur, 0);
+  const n = filtriAttivi();
+  return `${titolo('SYS·01 / HANGAR', 'HANGAR', '', 'I tuoi kit e a che punto sei con ognuno. Clicca un kit per aprire la scheda, oppure la guida per montarlo.')}
+  <div class="tiles">${tile('Unità nell\'hangar', DB.kit.length)}${tile('Kit montati', montati, `su ${veri.length}`)}${tile('In arrivo', arrivo)}${tile('Speso in kit e figure', spesaKit, '', 'eur')}</div>
+  <div class="hk-bar">
+    <div class="cerca brk"><span>⌕</span><input id="cercakit" type="search" placeholder="Cerca: nome, marca, grado, serie…" value="${esc(HK.q)}" autocomplete="off" enterkeyhint="search"></div>
+    <div class="hk-ctl"><button class="btn small ${n ? 'on' : ''}" data-hkapri aria-expanded="${HK.aperto}">⚲ Filtri${n ? ` · ${n}` : ''}</button>
+      <label class="ordsel"><span class="muted small">Ordina</span><select id="hkordine">${[['recenti', 'Comprati di recente'], ['vecchi', 'Comprati per primi'], ['caro', 'Prezzo: dal più caro'], ['economico', 'Prezzo: dal più economico'], ['nome', 'Nome A-Z'], ['stato', 'Più avanti col montaggio']].map(([v, l]) => `<option value="${v}" ${HK.ordine === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label></div>
+  </div>
+  ${filtriKit()}
+  <div id="kitgrid">${grigliaKit()}</div>`;
+}
+const aggiornaGriglia = () => { const g = $('#kitgrid'); if (g) g.innerHTML = grigliaKit(); };
 
 function openKit(id) {
   const k = DB.kit.find(x => x.id === id); if (!k) return;
@@ -787,13 +837,16 @@ function render(anim = true) {
 
 document.addEventListener('click', async e => {
   if (e.target.id === 'drawer') return closeDrawer();
-  const t = e.target.closest('[data-scegliev],[data-evidenza],[data-chiedikit],[data-chiedi],[data-destab],[data-desapri],[data-desnuovo],[data-desmod],[data-desdel],[data-desaggiorna],[data-offdel],[data-cercafoto],[data-inquadra],[data-account],[data-fab],[data-syncora],[data-qta],[data-editprod],[data-addlista],[data-installa],[data-esci],[data-esporta],[data-spesakit],[data-comprato],[data-ricomprato],[data-delvoce],[data-telefono],[data-addprod],[data-kit],[data-add],[data-close],[data-liv],[data-consegnato],[data-inarrivo],[data-tab],[data-metodo],[data-passo],[data-stop]');
+  const t = e.target.closest('[data-hkf],[data-hkapri],[data-hkreset],[data-scegliev],[data-evidenza],[data-chiedikit],[data-chiedi],[data-destab],[data-desapri],[data-desnuovo],[data-desmod],[data-desdel],[data-desaggiorna],[data-offdel],[data-cercafoto],[data-inquadra],[data-account],[data-fab],[data-syncora],[data-qta],[data-editprod],[data-addlista],[data-installa],[data-esci],[data-esporta],[data-spesakit],[data-comprato],[data-ricomprato],[data-delvoce],[data-telefono],[data-addprod],[data-kit],[data-add],[data-close],[data-liv],[data-consegnato],[data-inarrivo],[data-tab],[data-metodo],[data-passo],[data-stop]');
   if (!t) return;
   if ('stop' in t.dataset) return; // link dentro una card
   try {
     if (t.dataset.cercafoto) { e.stopPropagation(); return openFotoCerca(t.dataset.cercafoto); }
     if (t.dataset.inquadra) return openInquadra(t.dataset.inquadra);
     if ('account' in t.dataset) { e.preventDefault(); return openTelefono(); }
+    if (t.dataset.hkf) { HK[t.dataset.hkf] = t.dataset.v; const y = scrollY; render(false); scrollTo(0, y); return; }
+    if ('hkapri' in t.dataset) { HK.aperto = !HK.aperto; $('#hkfiltri')?.classList.toggle('chiusi', !HK.aperto); t.setAttribute('aria-expanded', HK.aperto); return; }
+    if ('hkreset' in t.dataset) { Object.assign(HK, { q: '', stato: '', marca: '', grado: '', scala: '' }); return render(false); }
     if ('scegliev' in t.dataset) return openScegliEvidenza();
     if (t.dataset.evidenza) { await api('home', { method: 'PUT', body: { kit: t.dataset.evidenza } }); await reload(); closeDrawer();
       if (location.hash.startsWith('#/home') || !location.hash) render(false); toast('Kit in evidenza nella Home'); return; }
@@ -872,6 +925,7 @@ document.addEventListener('change', async e => {
     catch (err) { toast(err.message || 'File non valido'); }
     return;
   }
+  if (e.target.id === 'hkordine') { HK.ordine = e.target.value; return aggiornaGriglia(); }
   if (e.target.dataset.offprezzo || e.target.dataset.offsped) {
     const t = e.target, d = DB.desideri.find(x => x.id === t.dataset.des), campo = t.dataset.offprezzo ? 'prezzo' : 'spedizione', id = t.dataset.offprezzo || t.dataset.offsped;
     const v = t.value.trim() === '' ? null : Math.round(parseFloat(t.value.replace(',', '.')) * 100) / 100;
@@ -892,7 +946,7 @@ document.addEventListener('change', async e => {
   await api('ordini/' + id, { method: 'PATCH', body: { cambio_eur: +cambio.toFixed(4) } }); await reload(); render(false); toast('Cambio aggiornato');
 });
 function aggiornaMateriali() { const l = $('#matlista'); if (l) l.innerHTML = listaMateriali(); else render(false); }
-document.addEventListener('input', e => { if (e.target.id === 'cercamat') { CERCA_MAT = e.target.value; $('#matlista').innerHTML = listaMateriali(); } });
+document.addEventListener('input', e => { if (e.target.id === 'cercakit') { HK.q = e.target.value; aggiornaGriglia(); return; } if (e.target.id === 'cercamat') { CERCA_MAT = e.target.value; $('#matlista').innerHTML = listaMateriali(); } });
 document.addEventListener('keydown', e => { if (e.key === 'Escape') closeDrawer(); });
 window.addEventListener('hashchange', () => { $('#drawer').hidden = true; if (!location.hash.startsWith('#/guida/')) TAB = 'metodo'; render(); scrollTo(0, 0); });
 
@@ -912,7 +966,7 @@ window.addEventListener('atelier-dati', () => {
     const attivo = document.activeElement;
     if (attivo && /INPUT|TEXTAREA|SELECT/.test(attivo.tagName) && !$('#drawer').hidden) return; // stai scrivendo in una scheda: aspetto
     await reload(); const y = scrollY;
-    if (attivo?.id === 'cercamat') aggiornaMateriali(); else { render(false); scrollTo(0, y); }
+    if (attivo?.id === 'cercakit') aggiornaGriglia(); else if (attivo?.id === 'cercamat') aggiornaMateriali(); else { render(false); scrollTo(0, y); }
   }, 250);
 });
 let installa = null;
