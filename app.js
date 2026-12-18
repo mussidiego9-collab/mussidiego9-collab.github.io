@@ -11,8 +11,9 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 const eur = n => (+n || 0).toLocaleString('it-IT', { style: 'currency', currency: 'EUR' });
 const money = (n, v) => v === 'EUR' ? eur(n) : `${(+n).toLocaleString('it-IT')} ${v === 'JPY' ? '¥' : esc(v)}`;
 const dataIt = d => d ? new Date(d + 'T12:00').toLocaleDateString('it-IT', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
-const APP_VER = '0.7.0';
+const APP_VER = '0.7.1';
 const NOVITA = [
+  'Nuova icona dell\'app (la testa del Barbatos): sul telefono e sul PC arriva da sola, oppure reinstallando l\'app.',
   'Nuova Home: il kit in evidenza con il pulsante "Riprendi da qui" che ti porta dritto allo step dove eri rimasto.',
   'Menu a tendina con un\'icona per ogni sezione, al posto della barra in basso.',
   'Chiedi alla guida: negli step scrivi un dubbio (es. "prima delle decal devo dare il lucido?") e ti porto alla risposta.',
