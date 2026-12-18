@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Barbatos Atelier</title>
+<link rel="icon" href="/logo.svg">
+<link rel="stylesheet" href="/style.css">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#121213">
+<link rel="manifest" href="/manifest.json">
+<link rel="apple-touch-icon" href="/icona-192.png">
+<script src="/config.js"></script>
+<meta name="apple-mobile-web-app-capable" content="yes">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="#/hangar"><img src="/logo.svg" alt="" class="logo"><span><b>BARBATOS</b> ATELIER</span><span class="live"><i></i>ONLINE</span></a>
+  <nav id="nav">
+    <a href="#/hangar" data-v="hangar">Hangar</a>
+    <a href="#/guida" data-v="guida">Guida</a>
+    <a href="#/spesa" data-v="spesa">Lista spesa</a>
+    <a href="#/materiali" data-v="materiali">Magazzino</a>
+    <a href="#/ordini" data-v="acquisti">Acquisti</a>
+  </nav>
+  <button class="btn small tel" data-telefono title="Usa l'app dal telefono">📱 Telefono</button>
+</header>
+<main id="app"><p class="muted pad">Caricamento…</p></main>
+<div id="drawer" class="drawer" hidden></div>
+<div id="toast" class="toast" hidden></div>
+<script type="module" src="/app.js"></script>
+</body>
+</html>

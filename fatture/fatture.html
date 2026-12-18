@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fatture · Barbatos Atelier</title>
+<link rel="icon" href="/logo.svg">
+<link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="/fatture/fatture.css">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="/#/hangar"><img src="/logo.svg" alt="" class="logo"><span><b>BARBATOS</b> ATELIER</span><span class="live"><i></i>ONLINE</span></a>
+  <nav id="nav">
+    <a href="/#/hangar">Hangar</a>
+    <a href="/#/guida">Guida</a>
+    <a href="/#/spesa">Lista spesa</a>
+    <a href="/#/materiali">Magazzino</a>
+    <a href="/#/ordini" class="on">Acquisti</a>
+  </nav>
+</header>
+
+<main>
+  <nav class="tabs sub"><a href="/#/ordini">Ordini</a><a href="/#/spese">Quanto ho speso</a><a class="on" href="/fatture/fatture.html">Leggi nuove fatture</a></nav>
+  <div class="head">
+    <div>
+      <h1><b>FATTURE</b> IN ARRIVO</h1>
+      <p class="sub">Metti PDF, screenshot o foto delle ricevute nella cartella: l'Atelier le legge, tu controlli e salvi.</p>
+    </div>
+    <div class="row">
+      <button class="btn" id="aggiorna" title="Ricontrolla la cartella">↻ Aggiorna</button>
+      <button class="btn pri" id="leggi-tutte">Leggi le nuove</button>
+    </div>
+  </div>
+
+  <section class="cartella panel" id="cartella"></section>
+
+  <section id="drop" class="drop">
+    <b>Trascina qui una fattura</b> <span class="muted">(PDF, PNG, JPG) oppure</span>
+    <label class="btn small">scegli un file<input type="file" id="scegli" accept=".pdf,image/*" multiple hidden></label>
+    <div class="muted small">Il file viene copiato nella cartella fatture e letto subito.</div>
+  </section>
+
+  <h2>File nella cartella</h2>
+  <div id="lista"></div>
+
+  <details class="aiuto">
+    <summary>Come funziona e cosa fare se una fattura non viene letta bene</summary>
+    <ul>
+      <li><b>PDF "veri"</b> (Dominiox, Super-Hobby…): il testo si legge direttamente, è quasi sempre perfetto.</li>
+      <li><b>Email stampate in PDF, screenshot, foto</b> (1001hobbies, Zeonmarket, Gundamaker, Zenmarket): l'Atelier "guarda" l'immagine e riconosce le lettere (OCR). Funziona bene, ma controlla i numeri.</li>
+      <li>Prima di salvare vedi sempre tutto e puoi correggere ogni riga. La barra in basso ti dice se <b>i conti tornano</b>.</li>
+      <li><b>Yen e altre valute:</b> l'Atelier propone il cambio del giorno dell'ordine (serve internet solo per questo). Se sai quanto hai pagato davvero in euro, scrivilo: vince quello.</li>
+      <li><b>Spedizione, dazi, commissioni</b> sono separati dagli articoli, così le statistiche distinguono quanto spendi in kit e quanto in "extra".</li>
+      <li>Tutto avviene sul tuo PC: le fatture non vengono mandate da nessuna parte.</li>
+    </ul>
+  </details>
+</main>
+
+<div id="revisione" class="drawer rev" hidden></div>
+<div id="toast" class="toast" hidden></div>
+<script src="/config.js"></script>
+<script type="module" src="/fatture/fatture.js"></script>
+</body>
+</html>
