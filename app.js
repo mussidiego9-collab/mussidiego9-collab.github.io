@@ -211,6 +211,7 @@ async function openTelefono() {
     ${qui ? '<p class="lead">Sei già collegato dal telefono. 👍</p>' : ''}
     <h2>App online (consigliata)</h2>
     <p class="lead">L'app online si installa sul telefono e funziona ovunque. Per portarci i tuoi dati scarica questo file e poi importalo nell'app online (menu 📱 → Importa).</p>
+    <p>Indirizzo dell'app online: <a href="https://mussidiego9-collab.github.io" target="_blank" rel="noopener"><b>mussidiego9-collab.github.io</b></a></p>
     <a class="btn pri" href="/api/stato" download="atelier.json">⬇ Scarica i miei dati (atelier.json)</a>
     <h2>Solo Wi-Fi di casa</h2>
     ${r.telefono ? `<p class="lead">Apri questo indirizzo sul telefono (stesso Wi-Fi, PC acceso):</p>${r.indirizzi.map(a => `<div class="addr mono">${esc(a)}</div>`).join('')}`
