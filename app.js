@@ -16,7 +16,7 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 const eur = n => (+n || 0).toLocaleString('it-IT', { style: 'currency', currency: 'EUR' });
 const money = (n, v) => v === 'EUR' ? eur(n) : `${(+n).toLocaleString('it-IT')} ${v === 'JPY' ? '¥' : esc(v)}`;
 const dataIt = d => d ? new Date(d + 'T12:00').toLocaleDateString('it-IT', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
-const APP_VER = '0.13.1';
+const APP_VER = '0.13.2';
 const NOVITA = [
   'Bacheca Pinterest: in Impostazioni › Home incolli il link della tua bacheca pubblica e da quel momento ogni pin che salvi diventa da solo un disegno della galleria (a un colore e a colori), sul telefono e sul PC.',
   'Galleria con due tendine nuove, "Gundam" e "Serie": scegli ad esempio God Gundam o Iron-Blooded Orphans e vedi solo quei disegni. Il nome lo riconosco da solo (anche per i disegni tuoi: se rinomini un disegno, cambia anche il filtro).',
@@ -1259,7 +1259,7 @@ async function pacchettiCartella(h) {
     nuovi.push({ z, k, files, P, v: +P.versione || 0 });
   }
   const completi = nuovi.filter(x => x.P.sostituisci), top = Math.max(imp().home.pacchettoV, ...completi.map(x => x.v));
-  const daFare = nuovi.filter(x => !x.P.sostituisci || (x.v === top && x.v > imp().home.pacchettoV));
+  const daFare = nuovi.filter(x => x.P.sostituisci ? x.v === top && x.v > imp().home.pacchettoV : x.v >= top);   // un pacchetto di aggiunte più vecchio dell'ultimo completo è già dentro
   nuovi.filter(x => !daFare.includes(x)).forEach(x => scarta.push(x.k));
   if (scarta.length) salvaImp({ home: { pacchetti: [...imp().home.pacchetti, ...scarta] } });
   let n = 0;
