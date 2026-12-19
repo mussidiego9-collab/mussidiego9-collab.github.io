@@ -20,6 +20,16 @@ export const ACCENTI = {
   psico: { nome: 'Psicoframe', hex: '#ff3355' }, psicov: { nome: 'Psico verde', hex: '#39ff88' }, oro: { nome: 'Oro Akatsuki', hex: '#e3b341' }, fuoco: { nome: 'Fuoco God', hex: '#ffb02e' },
   aerial: { nome: 'Blu Aerial', hex: '#5b8cff' }, ciano: { nome: 'Ciano Cosmic', hex: '#4fd8ff' }, tekkadan: { nome: 'Ferro e sangue', hex: '#e0262a', segreto: true }, mio: { nome: 'Scegli tu', hex: '#ff8a3d', mio: true }, verde: { nome: 'Verde GN', hex: '#5fd6a0' }, arancio: { nome: 'Arancio', hex: '#ff9d52' }, viola: { nome: 'Viola', hex: '#b99dff' },
 };
+// colore "compagno" di ogni colore principale, per le parti rosse del logo (abbinamenti delle serie)
+const LOGO2 = { bianco: '#e0262a', giallo: '#e0262a', rosso: '#e3b341', blu: '#e0262a', char: '#ffd84a', zeon: '#ff3355', gn: '#5b8cff', psico: '#e3b341', psicov: '#e3b341',
+  oro: '#e0262a', fuoco: '#e0262a', aerial: '#ffd84a', ciano: '#e3b341', tekkadan: '#e3b341', verde: '#e0262a', arancio: '#5b8cff', viola: '#8fcf6a' };
+function ruota(hex, gradi) {
+  const n = parseInt(String(hex).slice(1), 16), r = (n >> 16 & 255) / 255, g = (n >> 8 & 255) / 255, b = (n & 255) / 255;
+  const mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2, d = mx - mn;
+  let h = 0; const s = d ? d / (1 - Math.abs(2 * l - 1)) : 0;
+  if (d) h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  return `hsl(${Math.round((h * 60 + gradi + 360) % 360)} ${Math.round(Math.max(s, .6) * 100)}% ${Math.round(Math.min(Math.max(l, .5), .62) * 100)}%)`;
+}
 export const CARATTERI = {
   tecnico: { nome: 'Tecnico', desc: 'Moderno e leggibile', font: '"Space Grotesk"', tit: '"Space Grotesk"', mono: '"JetBrains Mono"' },
   mecha: { nome: 'Mecha', desc: 'Titoli da robot, testo stretto', font: 'Rajdhani', tit: 'Orbitron', mono: '"JetBrains Mono"' },
@@ -159,6 +169,10 @@ export function applica(x) {
   for (const k of ['bg', 'bg2', 'card', 'card2', 'line', 'line2']) t[k] ? st.setProperty('--' + k, t[k]) : st.removeProperty('--' + k);
   const acc = coloreAccento();
   st.setProperty('--accent', acc);
+  // logo e stemma dell'account prendono i colori del set: le parti gialle = colore principale, le rosse = il suo compagno
+  const coppia = LOGO2[ATT.accento] || ruota(acc, 180);
+  st.setProperty('--logo-a', acc); st.setProperty('--logo-c', coppia);
+  st.setProperty('--emblema', ['giallo', 'oro', 'fuoco', 'bianco'].includes(ATT.accento) ? '#e0262a' : acc);
   st.setProperty('--hc', ATT.home.colore || acc);   // colore dei disegni a un colore e dei fondali
   const c = CARATTERI[ATT.carattere];
   st.setProperty('--font', `${c.font}, "Segoe UI", system-ui, sans-serif`);

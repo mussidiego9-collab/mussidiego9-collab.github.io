@@ -1119,3 +1119,46 @@ button.chip.on { border-color: var(--accent); color: var(--ink); box-shadow: ins
   .gal .galmod { transform: scale(.85); transform-origin: top right; }
 }
 .gal .galsel b { white-space: normal; text-overflow: clip; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+
+/* ===================== v0.12 · Home: il disegno riempie lo spazio libero ===================== */
+/* La Home è alta quanto lo schermo: il disegno prende tutto quello che resta sopra al kit in evidenza e alle scorciatoie */
+.home.home.home { min-height: var(--libero, calc(100dvh - 90px)); padding-top: 0; justify-content: flex-start; }
+.home > .home-hero { position: relative; left: auto; top: auto; transform: none; flex: 1 1 0; min-height: 240px; height: auto;
+  width: min(100vw, 1100px); margin-inline: calc(50% - min(50vw, 550px)); -webkit-mask-image: linear-gradient(#000 88%, transparent); mask-image: linear-gradient(#000 88%, transparent); }
+.home.solo-disegno > .home-hero { -webkit-mask-image: none; mask-image: none; }
+.home.solo-disegno .home-hero, .home .home-hero { height: auto; }
+.home > .home-hero .hero-quadro { inset: 6px 8px 0; width: auto; height: auto; aspect-ratio: auto; transform: none; left: 8px; top: 6px; container-type: size; }
+.home:not(.solo-disegno) > .home-hero .hero-quadro { transform: none; top: 6px; }
+.home > .home-hero .hero-pos { transform-origin: 50% 50%; }
+/* l'aureola resta in un quadrato centrato, così la sua posizione non cambia con la forma dello spazio */
+.aur-box { position: absolute; left: 50%; top: 50%; width: min(100cqw, 100cqh); aspect-ratio: 1; transform: translate(-50%, -50%); container-type: inline-size; pointer-events: none; }
+.home-hero.anteprima .aur-box, .hero-quadro:not(.home .hero-quadro) .aur-box { width: 100%; }
+.home > .evid, .home > .home-stat { flex: none; }
+@media (max-width: 760px) { .home > .home-hero { min-height: 220px; } }
+
+/* Logo a tre colori: segue il colore principale (parti gialle) e il suo compagno (parti rosse) */
+:root { --logo-a: #e6dc2a; --logo-c: #e0262a; --emblema: #e0262a; }
+.logo-tri { position: relative; display: block; }
+.logo-tri i { position: absolute; inset: 0; -webkit-mask: var(--m) center / contain no-repeat; mask: var(--m) center / contain no-repeat; transition: background-color .4s; }
+.logo-tri .lg1 { --m: url(/logo-l1.svg); background: var(--logo-a); }
+.logo-tri .lg2 { --m: url(/logo-l2.svg); background: #e8e8e6; }
+.logo-tri .lg3 { --m: url(/logo-l3.svg); background: var(--logo-c); }
+.top .logo-tri { filter: drop-shadow(0 0 10px color-mix(in srgb, var(--logo-a) 18%, transparent)); }
+/* stemma dell'account a un colore: prende il colore del set */
+.acc.img .emblema { display: block; width: 78%; height: 78%; margin: 11%; background: var(--emblema); -webkit-mask: var(--m) center / contain no-repeat; mask: var(--m) center / contain no-repeat; transition: background-color .4s; }
+
+.boot-logo.logo-tri { aspect-ratio: 1; }
+/* Telefono: kit in evidenza più compatto, così resta più spazio al disegno */
+@media (max-width: 760px) {
+  .home .evid { padding: 12px; gap: 9px; }
+  .home .ev-img { width: 64px; height: 64px; }
+  .home .ev-next { padding: 9px 12px; }
+  .home .evid .btn.big { padding-block: 11px; }
+  .home .hs { padding-block: 10px; }
+  .home > .home-hero { min-height: 160px; }
+}
+
+/* Home: niente margine vuoto sotto (il pulsante + sta sopra, a destra) */
+body[data-vista=home] #app { padding-bottom: 10px; }
+@media (max-width: 760px) { .home.home.home { padding-bottom: 76px; } }
+@media (min-width: 761px) { .home.home.home { padding-bottom: 8px; } }

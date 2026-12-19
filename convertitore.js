@@ -187,13 +187,14 @@ function alfaPulito(c, w, h) {
 }
 
 // Mette il risultato in un quadrato LATO×LATO con il soggetto centrato (in base a dove ci sono i tratti)
-function centra(src, w, h, A, margine = .05) {
+function centra(src, w, h, A, margine = .02) {
   let x0 = w, y0 = h, x1 = 0, y1 = 0;
   for (let y = 0; y < h; y += 2) for (let x = 0; x < w; x += 2) if (A[y * w + x] > .25) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
   if (x1 <= x0) { x0 = 0; y0 = 0; x1 = w; y1 = h; }
-  const bw = x1 - x0 + 1, bh = y1 - y0 + 1, sc = LATO * (1 - 2 * margine) / Math.max(bw, bh);
-  const out = tela(LATO, LATO), g = ctx2(out); g.imageSmoothingQuality = 'high';
-  g.drawImage(src, x0, y0, bw, bh, (LATO - bw * sc) / 2, (LATO - bh * sc) / 2, bw * sc, bh * sc);
+  // ritaglio stretto attorno al disegno (lato lungo = LATO): nella Home riempie tutto lo spazio, senza bordi vuoti
+  const bw = x1 - x0 + 1, bh = y1 - y0 + 1, m = Math.round(LATO * margine), sc = (LATO - 2 * m) / Math.max(bw, bh);
+  const out = tela(Math.round(bw * sc) + 2 * m, Math.round(bh * sc) + 2 * m), g = ctx2(out); g.imageSmoothingQuality = 'high';
+  g.drawImage(src, x0, y0, bw, bh, m, m, bw * sc, bh * sc);
   return out;
 }
 

@@ -16,8 +16,10 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 const eur = n => (+n || 0).toLocaleString('it-IT', { style: 'currency', currency: 'EUR' });
 const money = (n, v) => v === 'EUR' ? eur(n) : `${(+n).toLocaleString('it-IT')} ${v === 'JPY' ? '¥' : esc(v)}`;
 const dataIt = d => d ? new Date(d + 'T12:00').toLocaleDateString('it-IT', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
-const APP_VER = '0.11.2';
+const APP_VER = '0.12.0';
 const NOVITA = [
+  'Home a tutto schermo: il disegno riempie tutto lo spazio libero, sopra il kit in evidenza e le scorciatoie (o fino in fondo se le togli), e la Home non scorre più. I disegni sono ritagliati attorno al Gundam, senza bordi vuoti.',
+  'Il logo in alto e lo stemma dell\'account cambiano colore con il set e con il colore che scegli tu.',
   'Corretti i disegni doppi: le immagini che sono già disegni (sfondo trasparente, come quelle dei pacchetti) entrano nella galleria così come sono, senza essere ritrasformate. La cartella di un pacchetto estratto non viene più ritrasformata, e con la galleria piena restano sempre i disegni più nuovi.',
   'Foto trasformate in disegni con linee nette, come un disegno vettoriale: solo i contorni dei pezzi, nei loro colori, senza zone piene. Vale anche per le foto che carichi tu e per la cartella collegata, e ogni disegno si centra da solo ignorando scritte e firme.',
   'Set pronti ispirati alle serie (Tekkadan, Federazione, Zeon, Celestial Being, Shuffle Alliance, Cosmic Era, Mercurio, Destroy Mode, Newtype): un tocco e cambiano tema, colori, scrittura, fondale e suoni. Poi personalizzi tutto tu.',
@@ -837,12 +839,23 @@ function heroHtml(g, stile, extra = '') {
   // i disegni "a colori" si mostrano sempre con i loro colori; gli altri prendono lo stile e il colore scelti
   const st = g.colori ? 'colori' : stile, img = g.svg ? `<div class="hero-svg">${MECHA_SVG}</div>` : st === 'linee' || st === 'colori' ? `<img src="${esc(g.url)}" alt="" decoding="async">` : '<div class="hero-tinta"></div>';
   return `<div class="home-hero st-${st} en-${g.entrata} ef-${g.effetto} ${g.base ? 'ds-' + g.id : ''} ${extra}" data-hero="${esc(g.id)}" style="--hero:url('${esc(g.url)}');--sc:${g.scala};--dy:${g.y}%;--luce:${g.luce};--sx:${g.specchia ? -1 : 1}">
-    <div class="hero-quadro">${g.aureola.on ? aureolaSvg(g.aureola) : ''}
+    <div class="hero-quadro">${g.aureola.on ? `<div class="aur-box">${aureolaSvg(g.aureola)}</div>` : ''}
     <div class="hero-pos"><div class="hero-ent"><div class="hero-eff">${img}</div></div></div></div>
     <span class="hero-scan"></span><span class="hero-flash"></span></div>`;
 }
 let HERO_ANIM = false;
 // Il fondale sta fuori dalla pagina (dietro a tutto) e si vede solo nella Home
+// Il disegno della Home riempie tutto lo spazio libero dello schermo: sopra le scorciatoie, se ci sono, altrimenti fino in fondo
+function spazioHome() {
+  const h = $('.home'); if (!h) return;
+  const top = h.getBoundingClientRect().top + scrollY;
+  const vh = window.visualViewport?.height || innerHeight;
+  h.style.setProperty('--libero', Math.max(420, Math.round(vh - top - 8)) + 'px');
+  // quello che sta sotto la Home (margini della pagina): lo tolgo, così non si scorre per niente
+  const extra = document.documentElement.scrollHeight - vh;
+  if (extra > 0 && h.offsetHeight - extra >= 420) h.style.setProperty('--libero', Math.round(h.offsetHeight - extra) + 'px');
+}
+addEventListener('resize', () => { clearTimeout(spazioHome.t); spazioHome.t = setTimeout(spazioHome, 120); });
 function fondale(vista) {
   const H = imp().home, vuole = vista === 'home' && H.fondale !== 'nessuno'; let el = $('#fondale');
   if (!vuole) return el?.remove();
@@ -874,10 +887,32 @@ function salvaImp(patch) {
 }
 const salvaDisegno = (id, campi) => salvaImp({ home: { galleria: imp().home.galleria.map(g => g.id === id ? { ...g, ...campi, aureola: { ...g.aureola, ...(campi.aureola || {}) } } : g) } });
 // L'immagine del pulsante Account in alto (es. lo stemma che carichi tu)
+// Uno stemma a un solo colore su sfondo trasparente (come quello Tekkadan) si ricolora col colore del set
+const MONO_KEY = 'atelier-emblema';
+async function stemmaMono(url) {
+  let mem = {}; try { mem = JSON.parse(localStorage.getItem(MONO_KEY) || '{}'); } catch {}
+  if (url in mem) return mem[url];
+  const ok = await new Promise(fine => {
+    const im = new Image(); im.crossOrigin = 'anonymous';
+    im.onload = () => { try {
+      const c = document.createElement('canvas'); c.width = c.height = 48; const x = c.getContext('2d'); x.drawImage(im, 0, 0, 48, 48);
+      const d = x.getImageData(0, 0, 48, 48).data; let tr = 0, op = 0, hs = [];
+      for (let i = 0; i < d.length; i += 4) { if (d[i + 3] < 30) { tr++; continue; } if (d[i + 3] < 200) continue; op++; const mx = Math.max(d[i], d[i + 1], d[i + 2]), mn = Math.min(d[i], d[i + 1], d[i + 2]); hs.push(mx - mn < 30 ? -1 : Math.round(Math.atan2(Math.sqrt(3) * (d[i + 1] - d[i + 2]), 2 * d[i] - d[i + 1] - d[i + 2]) * 180 / Math.PI)); }
+      const base = hs.find(h => h >= -180) ?? -1, uguali = hs.filter(h => h === -1 ? base === -1 : Math.abs(((h - base + 540) % 360) - 180) < 25).length;
+      fine(tr > 300 && op > 50 && uguali / hs.length > .9);
+    } catch { fine(false); } };
+    im.onerror = () => fine(false); im.src = url;
+  });
+  mem[url] = ok; try { localStorage.setItem(MONO_KEY, JSON.stringify(mem)); } catch {}
+  return ok;
+}
 function aggiornaAccount() {
   const a = $('.top .acc'); if (!a) return; const url = imp().account;
-  const ha = a.querySelector('img');
-  if (url && (!ha || ha.getAttribute('src') !== url)) { a.innerHTML = `<img src="${esc(url)}" alt="">`; a.classList.add('img'); }
+  const ha = a.querySelector('img, .emblema');
+  if (url && (!ha || ha.dataset.u !== url)) {
+    a.innerHTML = `<img src="${esc(url)}" alt="" data-u="${esc(url)}">`; a.classList.add('img');
+    stemmaMono(url).then(m => { if (m && imp().account === url) a.innerHTML = `<i class="emblema" data-u="${esc(url)}" style="--m:url('${esc(url)}')"></i>`; });
+  }
   if (!url && ha) { a.classList.remove('img'); a.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.5" r="4"/><path d="M4.5 20.5 C5.5 16.5 8.5 14.5 12 14.5 C15.5 14.5 18.5 16.5 19.5 20.5"/></svg>'; }
 }
 const opz = (nome, val, lista, render) => `<div class="opz" role="radiogroup">${Object.entries(lista).filter(([id, o]) => !o.segreto || imp().segreti.includes(id) || val === id).map(([id, o]) => `<button class="op ${val === id ? 'on' : ''} ${o.segreto ? 'segreto' : ''}" role="radio" aria-checked="${val === id}" data-imp="${nome}" data-v="${id}">${render(id, o)}</button>`).join('')}</div>`;
@@ -1496,6 +1531,7 @@ function render(anim = true) {
   if (HERO_ANIM) suoniHero(app);
   fondale(views[v] ? v : 'home');
   document.body.dataset.vista = views[v] ? v : 'home';
+  spazioHome();
   app.classList.toggle('enter', anim && !FERMO());
   if (anim && !FERMO()) { void app.offsetWidth; countUp(); }
   $$('details.order').forEach(d => { if (openOrders.includes(d.dataset.oid)) d.open = true; });
@@ -1788,7 +1824,7 @@ function boot() {
   sessionStorage.setItem('boot', '1');
   const b = document.createElement('div'); b.className = 'boot';
   const righe = ['ATELIER SYSTEM v' + APP_VER + ' .... ONLINE', 'COLLEGAMENTO ARCHIVIO ..... OK', 'HANGAR ...................... SCANSIONE', 'GUIDA DI MONTAGGIO ........ PRONTA', 'ALL SYSTEMS NOMINAL'];
-  b.innerHTML = `<div class="boot-in"><img src="/logo-grande.svg" alt="Barbatos Atelier" class="boot-logo"><div class="boot-lines">${righe.map((r, i) => `<div style="--d:${.15 + i * .16}s">${r}</div>`).join('')}</div><div class="boot-bar"><i></i></div></div>`;
+  b.innerHTML = `<div class="boot-in"><span class="boot-logo logo-tri" role="img" aria-label="Barbatos Atelier"><i class="lg1"></i><i class="lg2"></i><i class="lg3"></i></span><div class="boot-lines">${righe.map((r, i) => `<div style="--d:${.15 + i * .16}s">${r}</div>`).join('')}</div><div class="boot-bar"><i></i></div></div>`;
   document.body.append(b);
   if (modo === 'tocca') {
     // il telefono fa partire i suoni solo dopo un tocco: aspetto il tocco e accendo il reattore
