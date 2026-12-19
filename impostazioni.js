@@ -151,6 +151,7 @@ export function pulisci(x = {}) {
       galleria,
       pinterest: typeof h.pinterest === 'string' ? h.pinterest.trim().slice(0, 300) : '',
       pinVisti: Array.isArray(h.pinVisti) ? h.pinVisti.map(String).filter(v => /^[\w-]{1,80}$/.test(v)).slice(-600) : [],
+      pacchettoV: num(h.pacchettoV, 0, 9999, 0),
       pacchetti: Array.isArray(h.pacchetti) ? h.pacchetti.map(String).filter(v => /^[\w-]{1,60}$/.test(v)).slice(-100) : [],
     },
   };

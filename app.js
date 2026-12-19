@@ -16,7 +16,7 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 const eur = n => (+n || 0).toLocaleString('it-IT', { style: 'currency', currency: 'EUR' });
 const money = (n, v) => v === 'EUR' ? eur(n) : `${(+n).toLocaleString('it-IT')} ${v === 'JPY' ? '¥' : esc(v)}`;
 const dataIt = d => d ? new Date(d + 'T12:00').toLocaleDateString('it-IT', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
-const APP_VER = '0.13.0';
+const APP_VER = '0.13.1';
 const NOVITA = [
   'Bacheca Pinterest: in Impostazioni › Home incolli il link della tua bacheca pubblica e da quel momento ogni pin che salvi diventa da solo un disegno della galleria (a un colore e a colori), sul telefono e sul PC.',
   'Galleria con due tendine nuove, "Gundam" e "Serie": scegli ad esempio God Gundam o Iron-Blooded Orphans e vedi solo quei disegni. Il nome lo riconosco da solo (anche per i disegni tuoi: se rinomini un disegno, cambia anche il filtro).',
@@ -1214,8 +1214,8 @@ async function importaPacchetto(files, { chiave = '' } = {}) {
   // se il disegno nella Home viene sostituito, metto la sua versione nuova (o quella consigliata dal pacchetto)
   let disegno = att.disegno; const via = tolti.find(g => g.id === disegno);
   if (via) { const k = via.chiave || (P.sostituti || {})[via.nome]; disegno = ok.find(a => k && a.chiave === k)?.id || ok.find(a => a.nome === P.disegno)?.id || ok[0]?.id || 'rx78'; }
-  const pacchetti = chiave && !errori.length ? { pacchetti: [...imp().home.pacchetti, chiave] } : {};
-  if (ok.length || tolti.length || pacchetti.pacchetti) salvaImp({ home: { galleria, disegno, ...pacchetti, ...(P.rotazione ? { rotazione: P.rotazione } : {}) } });
+  const pacchetti = { ...(chiave && !errori.length ? { pacchetti: [...imp().home.pacchetti, chiave] } : {}), ...(P.sostituisci && +P.versione > imp().home.pacchettoV && ok.length ? { pacchettoV: +P.versione } : {}) };
+  if (ok.length || tolti.length || Object.keys(pacchetti).length) salvaImp({ home: { galleria, disegno, ...pacchetti, ...(P.rotazione ? { rotazione: P.rotazione } : {}) } });
   if (conAccount) { try { await caricaAccount(perNome(P.account), true); } catch {} }
   closeDrawer(); suona(errori.length ? 'errore' : 'conferma');
   toast(`${ok.length} disegni aggiunti${tolti.length ? `, ${tolti.length} vecchi sostituiti` : ''}${errori.length ? ` · ${errori.length} non caricati, riprova` : ''}`, true);
@@ -1248,15 +1248,24 @@ async function zipCartella(h) {
   }
   return out.sort((a, b) => a.lastModified - b.lastModified);
 }
+// Dei pacchetti "completi" (che sostituiscono tutti i disegni) importo solo il più nuovo, e mai uno più vecchio di quello già importato
 async function pacchettiCartella(h) {
   let zips = []; try { zips = await zipCartella(h); } catch { return 0; }
-  let n = 0;
+  const nuovi = [], scarta = [];
   for (const z of zips) {
     const k = chiaveZip(z); if (imp().home.pacchetti.includes(k)) continue;
-    let files; try { files = await apriZip(z); } catch { continue; }
-    if (!files.some(f => /\.json$/i.test(f.name))) { salvaImp({ home: { pacchetti: [...imp().home.pacchetti, k] } }); continue; }   // zip senza galleria.json: non è un pacchetto
-    toast(`📦 Pacchetto nuovo nella cartella: ${z.name}`, true);
-    await importaPacchetto(files, { chiave: k }); n++;
+    let files, P = null; try { files = await apriZip(z); P = JSON.parse(await files.find(f => /\.json$/i.test(f.name)).text()); } catch {}
+    if (!P) { scarta.push(k); continue; }   // zip senza galleria.json: non è un pacchetto
+    nuovi.push({ z, k, files, P, v: +P.versione || 0 });
+  }
+  const completi = nuovi.filter(x => x.P.sostituisci), top = Math.max(imp().home.pacchettoV, ...completi.map(x => x.v));
+  const daFare = nuovi.filter(x => !x.P.sostituisci || (x.v === top && x.v > imp().home.pacchettoV));
+  nuovi.filter(x => !daFare.includes(x)).forEach(x => scarta.push(x.k));
+  if (scarta.length) salvaImp({ home: { pacchetti: [...imp().home.pacchetti, ...scarta] } });
+  let n = 0;
+  for (const x of daFare.sort((a, b) => a.v - b.v)) {
+    toast(`📦 Pacchetto nuovo nella cartella: ${x.z.name}`, true);
+    await importaPacchetto(x.files, { chiave: x.k }); n++;
   }
   return n;
 }
