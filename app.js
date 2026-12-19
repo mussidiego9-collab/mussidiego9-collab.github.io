@@ -883,7 +883,7 @@ function viewImpostazioni() {
     <p class="muted small">Carica le immagini dei Gundam che ti piacciono (dal telefono o dal PC): le trasformo in disegni a linee. Tocca ✎ per animazione, aureola, posizione e grandezza.</p>
     <div class="gal">${H.galleria.map(g => `<div class="galit ${H.disegno === g.id ? 'on' : ''}"><button class="galsel" data-imp="home.disegno" data-v="${esc(g.id)}"><span class="dis-pv">${g.aureola.on ? '<i class="gal-aur"></i>' : ''}${g.svg ? MECHA_SVG : `<img src="${esc(g.url)}" alt="" loading="lazy">`}</span><b>${esc(g.nome)}</b><small>${esc(ENTRATE[g.entrata].nome)}${g.aureola.on ? ' · aureola' : ''}</small></button><button class="galmod" data-galmod="${esc(g.id)}" aria-label="Modifica ${esc(g.nome)}">✎</button></div>`).join('')}
       <div class="galit ${H.disegno === 'nessuno' ? 'on' : ''}"><button class="galsel" data-imp="home.disegno" data-v="nessuno"><span class="dis-pv"><span>—</span></span><b>Nessun disegno</b><small>Solo lo sfondo</small></button></div>
-      <label class="galit galadd"><span class="dis-pv"><span>＋</span></span><b>Aggiungi immagini</b><small>Anche più di una</small><input type="file" accept="image/*,.json,application/json" multiple hidden data-heroimg></label></div>
+      <label class="galit galadd"><span class="dis-pv"><span>＋</span></span><b>Aggiungi immagini</b><small>Anche più di una, o il pacchetto .zip</small><input type="file" accept="image/*,.json,application/json,.zip,application/zip" multiple hidden data-heroimg></label></div>
     <h3>Quale mostrare</h3>${opz('home.rotazione', H.rotazione, ROTAZIONI, (id, r) => `<b>${r.nome}</b>`)}
     <h3>Fondale</h3><p class="muted small">Sfondi originali disegnati dall'app, prendono il tuo colore principale.</p>
     ${opz('home.fondale', H.fondale, FONDALI, (id, f) => `<span class="fd-pv">${id === 'nessuno' ? '' : `<span class="fondale fd-${id}"></span>`}</span><b>${f.nome}</b><small>${f.desc}</small>`)}
@@ -997,8 +997,24 @@ async function lineeDaImmagine(file, soglia = .5, spessore = 1) {
 const nomeDaFile = f => { const n = String(f.name || '').replace(/\.[a-z0-9]+$/i, '').replace(/[_-]+/g, ' ').trim();
   return !n || /^(img|image|immagine|screenshot|pxl|dsc|photo|foto|whatsapp|download|\d)|^[0-9a-f]{8}\b/i.test(n) ? 'Disegno ' + (imp().home.galleria.length - 1) : n.slice(0, 40); };
 // Una o più immagini: per ognuna scegli dettaglio, spessore e nome, poi finisce nella galleria
+// Legge un file .zip (senza librerie): restituisce i file contenuti
+async function apriZip(zip) {
+  const buf = new Uint8Array(await zip.arrayBuffer()), dv = new DataView(buf.buffer), out = [];
+  for (let i = 0; i + 30 < buf.length && dv.getUint32(i, true) === 0x04034b50;) {
+    const metodo = dv.getUint16(i + 8, true), dim = dv.getUint32(i + 18, true), nl = dv.getUint16(i + 26, true), xl = dv.getUint16(i + 28, true);
+    const nome = new TextDecoder().decode(buf.subarray(i + 30, i + 30 + nl)).split('/').pop(), ini = i + 30 + nl + xl;
+    let dati = buf.subarray(ini, ini + dim);
+    if (metodo === 8) dati = new Uint8Array(await new Response(new Blob([dati]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer());
+    const tipo = /\.webp$/i.test(nome) ? 'image/webp' : /\.png$/i.test(nome) ? 'image/png' : /\.jpe?g$/i.test(nome) ? 'image/jpeg' : /\.json$/i.test(nome) ? 'application/json' : '';
+    if (nome && tipo) out.push(new File([dati], nome, { type: tipo }));
+    i = ini + dim;
+  }
+  return out;
+}
 async function openHeroImg(files) {
-  if ([...files].some(f => /\.json$/i.test(f.name))) return importaPacchetto([...files]);
+  files = [...files];
+  if (files.some(f => /\.zip$/i.test(f.name))) { try { files = (await Promise.all(files.map(f => /\.zip$/i.test(f.name) ? apriZip(f) : [f]))).flat(); } catch { return toast('Non riesco ad aprire lo zip'); } }
+  if (files.some(f => /\.json$/i.test(f.name))) return importaPacchetto(files);
   const coda = [...files].filter(f => f && /^image\//.test(f.type || 'image/')); if (!coda.length) return;
   let i = 0, aggiunti = 0;
   const prossima = async () => {
