@@ -16,8 +16,12 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 const eur = n => (+n || 0).toLocaleString('it-IT', { style: 'currency', currency: 'EUR' });
 const money = (n, v) => v === 'EUR' ? eur(n) : `${(+n).toLocaleString('it-IT')} ${v === 'JPY' ? '¥' : esc(v)}`;
 const dataIt = d => d ? new Date(d + 'T12:00').toLocaleDateString('it-IT', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
-const APP_VER = '0.13.2';
+const APP_VER = '0.14.0';
 const NOVITA = [
+  'Impostazioni in ordine: la prima pagina ha cinque sezioni (Home e sfondo, Aspetto, Suoni, Avvio e animazioni, Account) e tocchi quella che ti serve.',
+  'Studio Home: tocchi un disegno e si apre una Home simulata, come sul telefono o sul PC, che cambia mentre scegli sfondo, colori, stile delle linee, entrata, effetto, aureola, grandezza e posizione. Poi "Applica alla Home".',
+  'Preset: dallo studio salvi il look che hai creato con un nome. Ne metti fino a 10 in rotazione e a ogni apertura la Home ne mostra uno a caso (mai lo stesso due volte di fila).',
+  'Tolti dal tuo account i vecchi disegni doppi: la galleria riparte pulita.',
   'Bacheca Pinterest: in Impostazioni › Home incolli il link della tua bacheca pubblica e da quel momento ogni pin che salvi diventa da solo un disegno della galleria (a un colore e a colori), sul telefono e sul PC.',
   'Galleria con due tendine nuove, "Gundam" e "Serie": scegli ad esempio God Gundam o Iron-Blooded Orphans e vedi solo quei disegni. Il nome lo riconosco da solo (anche per i disegni tuoi: se rinomini un disegno, cambia anche il filtro).',
   'Cartella collegata: se ci trovo un pacchetto .zip di disegni pronti (anche nella sottocartella PACCHETTI) lo importo da solo, una volta sola.',
@@ -763,7 +767,7 @@ function prossimoPasso(k) {
   const p = passi(k, metodo).find(x => !fatti.has(x.id));
   return p ? { ...p, faseNome: FASI.find(f => f.id === p.fase)?.nome } : null;
 }
-function viewHome() {
+function viewHome(L = lookAttivo(), sim = '') {
   const H = imp().home;
   const k = H.evidenza ? kitInEvidenza() : null, pr = k && progresso(k), nx = prossimoPasso(k), o = k && ordineDi(k);
   const attivi = DB.kit.filter(x => x.tipo !== 'figure' && x.stato !== 'top_coat');
@@ -784,8 +788,8 @@ function viewHome() {
       : k.tipo === 'figure' ? `<a class="btn big" href="#/guida/${esc(k.id)}">Consigli di cura →</a>`
       : `<div class="ev-next"><span class="k">COMPLETATO</span><b>Tutti gli step sono fatti. Bel lavoro!</b></div><a class="btn big" href="#/guida/${esc(k.id)}">Apri la guida →</a>`}
     </section>`;
-  return `<section class="home ${H.evidenza ? '' : 'solo-disegno'} ${H.numeri ? '' : 'senza-numeri'}">
-    ${heroHome()}
+  return `<section class="home ${H.evidenza ? '' : 'solo-disegno'} ${H.numeri ? '' : 'senza-numeri'}" style="--hc:${L.colore || 'var(--accent)'}">
+    ${heroHtml(L.g, L.stile, sim || (HERO_ANIM ? 'gioca' : ''))}
     ${H.saluto ? `<div class="home-saluto"><span>SYS·00 / PLANCIA</span><b>${saluto}${DB.meta?.nome ? ', ' + esc(DB.meta.nome) : ''}</b></div>` : ''}
     ${card}
     ${H.numeri ? `<div class="home-stat">
@@ -811,6 +815,27 @@ function disegnoAttuale() {
   let id = sessionStorage.getItem('hero-apertura');
   if (!H.galleria.some(g => g.id === id)) { id = H.galleria[Math.floor(Math.random() * H.galleria.length)].id; sessionStorage.setItem('hero-apertura', id); }
   return H.galleria.find(g => g.id === id);
+}
+// Cosa mostra la Home adesso: il disegno scelto con sfondo, stile e colore, oppure uno dei preset in rotazione
+function lookDaPreset(p) {
+  const H = imp().home, base = H.galleria.find(g => g.id === p.disegno); if (!base) return null;
+  return { g: { ...base, ...p.dis, aureola: { ...base.aureola, ...p.dis.aureola } }, stile: p.stile, colore: p.colore, fondale: p.fondale, intensita: p.intensita, preset: p.id };
+}
+function presetDiTurno() {
+  const H = imp().home; if (H.rotazione !== 'preset') return null;
+  const lista = (H.presetGiro.length ? H.presetGiro.map(id => H.preset.find(p => p.id === id)) : H.preset).filter(p => p && H.galleria.some(g => g.id === p.disegno));
+  if (!lista.length) return null;
+  let id = sessionStorage.getItem('preset-apertura');
+  if (!lista.some(p => p.id === id)) {
+    const prima = localStorage.getItem('preset-ultimo'), scelta = lista.length > 1 ? lista.filter(p => p.id !== prima) : lista;
+    id = scelta[Math.floor(Math.random() * scelta.length)].id;
+    try { sessionStorage.setItem('preset-apertura', id); localStorage.setItem('preset-ultimo', id); } catch {}
+  }
+  return lista.find(p => p.id === id);
+}
+function lookAttivo() {
+  const H = imp().home, p = presetDiTurno(), l = p && lookDaPreset(p);
+  return l || { g: disegnoAttuale(), stile: H.stile, colore: H.colore, fondale: H.fondale, intensita: H.intensita };
 }
 // L'aureola dietro al disegno: ruota di raggi, un colore o tutti i colori
 let AUR_N = 0;
@@ -850,7 +875,7 @@ let HERO_ANIM = false;
 // Il fondale sta fuori dalla pagina (dietro a tutto) e si vede solo nella Home
 // Il disegno della Home riempie tutto lo spazio libero dello schermo: sopra le scorciatoie, se ci sono, altrimenti fino in fondo
 function spazioHome() {
-  const h = $('.home'); if (!h) return;
+  const h = $('#app > .home'); if (!h) return;
   const top = h.getBoundingClientRect().top + scrollY;
   const vh = window.visualViewport?.height || innerHeight;
   h.style.setProperty('--libero', Math.max(420, Math.round(vh - top - 8)) + 'px');
@@ -860,12 +885,11 @@ function spazioHome() {
 }
 addEventListener('resize', () => { clearTimeout(spazioHome.t); spazioHome.t = setTimeout(spazioHome, 120); });
 function fondale(vista) {
-  const H = imp().home, vuole = vista === 'home' && H.fondale !== 'nessuno'; let el = $('#fondale');
+  const L = vista === 'home' ? lookAttivo() : null, vuole = L && L.fondale !== 'nessuno'; let el = $('#fondale');
   if (!vuole) return el?.remove();
   if (!el) { el = document.createElement('div'); el.id = 'fondale'; el.setAttribute('aria-hidden', 'true'); document.body.prepend(el); }
-  el.className = 'fondale fd-' + H.fondale; el.style.setProperty('--fi', H.intensita);
+  el.className = 'fondale fd-' + L.fondale; el.style.setProperty('--fi', L.intensita); el.style.setProperty('--hc', L.colore || 'var(--accent)');
 }
-const heroHome = () => heroHtml(disegnoAttuale(), imp().home.stile, HERO_ANIM ? 'gioca' : '');
 // Suoni sincronizzati con l'animazione d'entrata (impatto della manata, atterraggio della discesa)
 function suoniHero(root = document) {
   const h = $('.home-hero[data-hero]', root); if (!h || FERMO()) return;
@@ -920,10 +944,50 @@ function aggiornaAccount() {
 }
 const opz = (nome, val, lista, render) => `<div class="opz" role="radiogroup">${Object.entries(lista).filter(([id, o]) => !o.segreto || imp().segreti.includes(id) || val === id).map(([id, o]) => `<button class="op ${val === id ? 'on' : ''} ${o.segreto ? 'segreto' : ''}" role="radio" aria-checked="${val === id}" data-imp="${nome}" data-v="${id}">${render(id, o)}</button>`).join('')}</div>`;
 const interruttore = (nome, on, testo, sotto = '') => `<button class="swi ${on ? 'on' : ''}" role="switch" aria-checked="${on}" data-impsw="${nome}"><span class="swi-t"><b>${testo}</b>${sotto ? `<small>${sotto}</small>` : ''}</span><i></i></button>`;
+// Impostazioni divise in sezioni: dalla pagina principale scegli cosa cambiare
+const SEZ_IMP = {
+  home: { nome: 'Home e sfondo', ico: 'home', desc: () => `Studio dal vivo, ${imp().home.preset.length} preset, ${imp().home.galleria.length} disegni` },
+  aspetto: { nome: 'Aspetto', ico: 'impostazioni', desc: () => `Set pronti, tema ${TEMI[imp().tema].nome}, colori e scrittura` },
+  suoni: { nome: 'Suoni', ico: 'suono', desc: () => imp().suoni ? `Set ${SET_SUONI[imp().set].nome}, volume ${Math.round(imp().volume * 100)}%` : 'Spenti' },
+  avvio: { nome: 'Avvio e animazioni', ico: 'grafico', desc: () => `${AVVII[imp().avvio].nome} · animazioni ${ANIMAZIONI[imp().animazioni].nome.toLowerCase()}` },
+  account: { nome: 'Account', ico: 'account', desc: () => 'Pulsante in alto, sincronizzazione, installazione e novità' },
+};
+const miniLook = L => {
+  if (!L?.g) return '<span class="mini vuoto">—</span>';
+  const g = L.g, tinta = !g.colori && !g.svg && L.stile !== 'linee';
+  return `<span class="mini" style="--hc:${L.colore || 'var(--accent)'}">${L.fondale !== 'nessuno' ? `<span class="fondale fd-${L.fondale}" style="--fi:${L.intensita}"></span>` : ''}${g.svg ? `<span class="mini-svg">${MECHA_SVG}</span>` : tinta ? `<span class="mini-tinta" style="--hero:url('${esc(g.url)}')"></span>` : `<img src="${esc(g.url)}" alt="" loading="lazy">`}</span>`;
+};
 function viewImpostazioni() {
-  const I = imp(), H = I.home;
+  const I = imp(), H = I.home, sez = (location.hash.split('/')[2] || '').replace(/\W/g, '');
   const presetOn = id => { const p = PRESET[id]; return Object.entries(p.imp).every(([k, v]) => I[k] === v) && Object.entries(p.home).every(([k, v]) => H[k] === v); };
-  return `${titolo('SYS·09 / IMPOSTAZIONI', 'IMPOSTAZIONI', '', 'Personalizza l\'app: colori, carattere, Home, animazioni e suoni. Valgono su telefono e PC.')}
+  if (!SEZ_IMP[sez]) return `${titolo('SYS·09 / IMPOSTAZIONI', 'IMPOSTAZIONI', '', 'Scegli cosa vuoi cambiare. Tutto vale su telefono e PC.')}
+    <div class="impmenu">${Object.entries(SEZ_IMP).map(([id, z]) => `<a class="impvoce brk" href="#/impostazioni/${id}"><span class="iv-ico">${icoSez(z.ico, 24)}</span><span class="iv-t"><b>${z.nome}</b><small>${esc(z.desc())}</small></span>${id === 'home' ? `<span class="pc-pv iv-pv">${miniLook(lookAttivo())}</span>` : ''}<span class="iv-go">›</span></a>`).join('')}</div>`;
+  const z = SEZ_IMP[sez], corpo = { home: () => `
+  <section class="impsez brk"><h2>Studio Home</h2>
+    <p class="muted small">Così è la tua Home adesso. Nello studio cambi disegno, sfondo, colori e animazioni e vedi subito il risultato su una Home simulata, poi lo applichi o lo salvi come preset.</p>
+    <button class="studio-card" data-studio><span class="pc-pv grande">${miniLook(lookAttivo())}</span><span class="studio-t"><b>Apri lo studio</b><small>${esc(lookAttivo().g?.nome || 'Nessun disegno')}${H.rotazione === 'preset' && H.preset.length ? ' · rotazione dei preset accesa' : ''}</small></span><span class="studio-go">›</span></button>
+  </section>
+  <section class="impsez brk" id="imp-preset"><h2>I miei preset</h2>
+    <p class="muted small">Un preset ricorda disegno, sfondo, colori e animazioni. Mettine fino a 10 nella rotazione: a ogni apertura la Home ne mostra uno a caso.</p>
+    ${H.preset.length ? `<div class="swis"><button class="swi ${H.rotazione === 'preset' ? 'on' : ''}" role="switch" aria-checked="${H.rotazione === 'preset'}" data-protaz><span class="swi-t"><b>Rotazione dei preset</b><small>${H.presetGiro.length ? `${H.presetGiro.length} di 10 preset in rotazione` : 'Tutti i preset, finché non ne scegli tu'}</small></span><i></i></button></div>` : ''}
+    <div class="presets">${H.preset.map(p => { const L = lookDaPreset(p), giro = H.presetGiro.includes(p.id); return `<div class="pcard ${giro ? 'giro' : ''} ${lookAttivo().preset === p.id ? 'ora' : ''}"><button class="pc-apri" data-papri="${esc(p.id)}"><span class="pc-pv">${L ? miniLook(L) : '<span class="mini vuoto">Disegno tolto</span>'}</span><b>${esc(p.nome)}</b></button><button class="chip small ${giro ? 'on' : ''}" data-pgiro="${esc(p.id)}" aria-pressed="${giro}">${giro ? '✓ In rotazione' : '🔀 In rotazione'}</button></div>`; }).join('')}
+      <button class="pcard pnuovo" data-pnuovo><span class="pc-pv"><span class="mini vuoto">＋</span></span><b>Nuovo preset</b><small>Parte dalla Home di adesso</small></button></div>
+  </section>
+  <section class="impsez brk" id="imp-home"><h2>Galleria dei disegni</h2>
+    <p class="muted small">Tocca un disegno per aprirlo nello studio. Le immagini nuove arrivano da sole dalla bacheca Pinterest e dalla cartella del PC.</p>
+    <div class="galfiltri" role="group" aria-label="Filtra i disegni">${Object.entries(GAL_FILTRI).map(([id, n]) => [id, n, id === 'tutti' ? H.galleria.length : H.galleria.filter(g => catDisegno(g).includes(id)).length]).filter(([id, , c]) => c || id === 'tutti' || GALFIL === id).map(([id, n, c]) => `<button class="chip ${GALFIL === id ? 'on' : ''}" data-galfil="${id}">${n} <small>${c}</small></button>`).join('')}</div>
+    ${filtriGalHtml(H.galleria)}
+    <div class="gal" data-f="${GALFIL}">${H.galleria.map(g => `<div class="galit ${H.disegno === g.id ? 'on' : ''}" data-gid="${esc(g.id)}" data-cat="${catDisegno(g).join(' ')}" ${visibileGal(g) ? '' : 'hidden'}><button class="galsel" data-studis="${esc(g.id)}"><span class="dis-pv">${g.aureola.on ? '<i class="gal-aur"></i>' : ''}${g.svg ? MECHA_SVG : `<img src="${esc(g.url)}" alt="" loading="lazy">`}</span><b>${esc(g.nome)}</b><small>${esc(riconosci(g).modello)}</small></button></div>`).join('')}
+      <div class="galit ${H.disegno === 'nessuno' ? 'on' : ''}"><button class="galsel" data-imp="home.disegno" data-v="nessuno"><span class="dis-pv"><span>—</span></span><b>Nessun disegno</b><small>Solo lo sfondo</small></button></div>
+      <label class="galit galadd"><span class="dis-pv"><span>＋</span></span><b>Aggiungi immagini</b><small>Anche più di una, o il pacchetto .zip</small><input type="file" accept="image/*,.json,application/json,.zip,application/zip" multiple hidden data-heroimg></label></div>
+  </section>
+  <section class="impsez brk"><h2>Disegni automatici</h2>${cartellaHtml()}${pinterestHtml()}</section>
+  <section class="impsez brk"><h2>Cosa mostrare</h2>
+    <h3>Quale disegno</h3>${opz('home.rotazione', H.rotazione, ROTAZIONI, (id, r) => `<b>${r.nome}</b>${r.desc ? `<small>${r.desc}</small>` : ''}`)}
+    <h3>Nella Home</h3><div class="swis">${interruttore('home.evidenza', H.evidenza, 'Kit in evidenza', 'La scheda con "Riprendi da qui"')}
+    ${interruttore('home.numeri', H.numeri, 'Numeri rapidi', 'In arrivo, da comprare, consigliati')}
+    ${interruttore('home.saluto', H.saluto, 'Saluto', 'Buongiorno / Buonasera in alto')}</div>
+  </section>`, aspetto: () => `
   <section class="impsez brk"><h2>Set pronti</h2><p class="muted small">Un tocco cambia tema, colore, scrittura, fondale, stile del disegno e suoni, ispirati a una serie. Poi puoi cambiare ogni cosa qui sotto: quella è la tua versione personalizzata.</p>
     <div class="preset">${Object.entries(PRESET).map(([id, p]) => { const t = TEMI[p.imp.tema].v; return `<button class="pre ${presetOn(id) ? 'on' : ''}" data-preset="${id}" style="--pb:${t.bg || '#1c1d1f'};--pc:${t.card2 || '#2a2c2f'};--pa:${ACCENTI[p.imp.accento].hex}"><b style="font-family:${CARATTERI[p.imp.carattere].tit}, sans-serif">${p.nome}</b><small>${p.serie}</small></button>`; }).join('')}</div>
   </section>
@@ -938,33 +1002,11 @@ function viewImpostazioni() {
     ${opz('carattere', I.carattere, CARATTERI, (id, c) => `<span class="font-es" style="font-family:${c.tit}, sans-serif">Barbatos</span><span class="font-cp" style="font-family:${c.font}, sans-serif">${c.nome} · ${c.desc}</span>`)}
     <h3>Grandezza del testo</h3>${opz('testo', I.testo, TESTI, (id, t) => `<b style="font-size:${13 * t.z}px">Aa</b><small>${t.nome}</small>`)}
   </section>
-  <section class="impsez brk" id="imp-home"><h2>Home</h2>
-    <h3>Galleria dei disegni</h3>
-    <p class="muted small">Carica le immagini dei Gundam che ti piacciono (dal telefono o dal PC): le trasformo in disegni a linee. Tocca ✎ per animazione, aureola, posizione e grandezza.</p>
-    <div class="galfiltri" role="group" aria-label="Filtra i disegni">${Object.entries(GAL_FILTRI).map(([id, n]) => [id, n, id === 'tutti' ? H.galleria.length : H.galleria.filter(g => catDisegno(g).includes(id)).length]).filter(([id, , c]) => c || id === 'tutti' || GALFIL === id).map(([id, n, c]) => `<button class="chip ${GALFIL === id ? 'on' : ''}" data-galfil="${id}">${n} <small>${c}</small></button>`).join('')}</div>
-    ${filtriGalHtml(H.galleria)}
-    <div class="gal" data-f="${GALFIL}">${H.galleria.map(g => `<div class="galit ${H.disegno === g.id ? 'on' : ''}" data-gid="${esc(g.id)}" data-cat="${catDisegno(g).join(' ')}" ${visibileGal(g) ? '' : 'hidden'}><button class="galsel" data-imp="home.disegno" data-v="${esc(g.id)}"><span class="dis-pv">${g.aureola.on ? '<i class="gal-aur"></i>' : ''}${g.svg ? MECHA_SVG : `<img src="${esc(g.url)}" alt="" loading="lazy">`}</span><b>${esc(g.nome)}</b><small>${esc(ENTRATE[g.entrata].nome)}${g.aureola.on ? ' · aureola' : ''}</small></button><button class="galmod" data-galmod="${esc(g.id)}" aria-label="Modifica ${esc(g.nome)}">✎</button></div>`).join('')}
-      <div class="galit ${H.disegno === 'nessuno' ? 'on' : ''}"><button class="galsel" data-imp="home.disegno" data-v="nessuno"><span class="dis-pv"><span>—</span></span><b>Nessun disegno</b><small>Solo lo sfondo</small></button></div>
-      <label class="galit galadd"><span class="dis-pv"><span>＋</span></span><b>Aggiungi immagini</b><small>Anche più di una, o il pacchetto .zip</small><input type="file" accept="image/*,.json,application/json,.zip,application/zip" multiple hidden data-heroimg></label></div>
-    ${cartellaHtml()}
-    ${pinterestHtml()}
-    <h3>Quale mostrare</h3>${opz('home.rotazione', H.rotazione, ROTAZIONI, (id, r) => `<b>${r.nome}</b>`)}
-    <h3>Fondale</h3><p class="muted small">Sfondi originali disegnati dall'app, con il colore che scegli qui sotto.</p>
-    ${opz('home.fondale', H.fondale, FONDALI, (id, f) => `<span class="fd-pv">${id === 'nessuno' ? '' : `<span class="fondale fd-${id}"></span>`}</span><b>${f.nome}</b><small>${f.desc}</small>`)}
-    <label class="vol ${H.fondale === 'nessuno' ? 'off' : ''}">Intensità<input type="range" min="0.1" max="1" step="0.05" value="${H.intensita}" data-fondint aria-label="Intensità del fondale"><span>${Math.round(H.intensita * 100)}%</span></label>
-    <h3>Stile delle linee</h3>${opz('home.stile', H.stile, STILI, (id, st) => `<span class="sti-pv st-${id}" style="--hero:url('${esc((H.galleria.find(g => g.id === H.disegno) || H.galleria[0]).url)}')"><i></i></span><b>${st.nome}</b>`)}
-    <h3>Colore del disegno e del fondale</h3><p class="muted small">Vale per i disegni a un colore (Col tuo colore, Progetto tecnico, Ologramma) e per i fondali. I disegni "a colori" tengono i loro colori.</p>
-    <div class="row colrow"><button class="chip ${H.colore ? '' : 'on'}" data-hcol=""><span class="acc-sw" style="--a:${coloreAccento()}"></span> Come il colore principale</button>
-      ${COLORI_DIS.map(c => `<button class="colsw ${H.colore === c ? 'on' : ''}" style="--c:${c}" data-hcol="${c}" aria-label="Colore ${c}"></button>`).join('')}
-      <label class="colpick">Altro <input type="color" value="${H.colore || coloreAccento()}" data-impcol="home.colore" aria-label="Colore del disegno"></label></div>
-    <h3>Cosa mostrare</h3>
-    <div class="swis">${interruttore('home.evidenza', H.evidenza, 'Kit in evidenza', 'La scheda con "Riprendi da qui"')}
-    ${interruttore('home.numeri', H.numeri, 'Numeri rapidi', 'In arrivo, da comprare, consigliati')}
-    ${interruttore('home.saluto', H.saluto, 'Saluto', 'Buongiorno / Buonasera in alto')}</div>
-  </section>
+`, avvio: () => `
   <section class="impsez brk"><h2>Avvio dell'app</h2>${opz('avvio', I.avvio, AVVII, (id, a) => `<b>${a.nome}</b><small>${a.desc}</small>`)}
     <p class="muted small">Telefoni e browser non lasciano partire suoni finché non tocchi lo schermo: per sentire il reattore all'avvio scegli "Tocca per accendere".</p></section>
   <section class="impsez brk"><h2>Animazioni</h2>${opz('animazioni', I.animazioni, ANIMAZIONI, (id, a) => `<b>${a.nome}</b><small>${a.desc}</small>`)}</section>
+`, suoni: () => `
   <section class="impsez brk" id="imp-suoni"><h2>Suoni</h2>
     <div class="swis">${interruttore('suoni', I.suoni, 'Suoni', 'Tutti originali, creati dall\'app')}</div>
     <label class="vol ${I.suoni ? '' : 'off'}">${icoSez('suono', 20)}<input type="range" min="0" max="1.5" step="0.05" value="${I.volume}" data-volume aria-label="Volume"><span>${Math.round(I.volume * 100)}%</span></label>
@@ -972,6 +1014,7 @@ function viewImpostazioni() {
     <div class="row">${[['tap', 'Tocco'], ['apri', 'Apertura'], ['conferma', 'Step fatto'], ['fase', 'Fase completata'], ['avvio', 'Avvio']].map(([id, n]) => `<button class="btn small" data-prova="${id}">▶ ${n}</button>`).join('')}</div>
     <h3>Quando suonare</h3><div class="swis">${Object.entries(EVENTO_TXT()).map(([id, t]) => interruttore('eventi.' + id, I.eventi[id], t)).join('')}</div>
   </section>
+`, account: () => `
   <section class="impsez brk"><h2>Pulsante Account</h2>
     <div class="accrow"><span class="acc-pv">${I.account ? `<img src="${esc(I.account)}" alt="">` : icoSez('account', 26)}</span>
       <div><p class="muted small">Metti un'immagine tua al posto dell'omino in alto a destra, ad esempio lo stemma che preferisci. Va bene un PNG con lo sfondo trasparente.</p>
@@ -979,7 +1022,8 @@ function viewImpostazioni() {
   </section>
   <section class="impsez brk"><h2>Account e app</h2><div class="row"><button class="btn small" data-account>Sincronizzazione, installazione e novità</button>
     <button class="btn small" data-impreset>Torna alle impostazioni di base</button></div>
-    ${I.segreti.length ? `<p class="muted small">🔓 Segreti trovati: ${I.segreti.length}</p>` : ''}</section>`;
+    ${I.segreti.length ? `<p class="muted small">🔓 Segreti trovati: ${I.segreti.length}</p>` : ''}</section>` }[sez]();
+  return `<a class="indietro" href="#/impostazioni">‹ Impostazioni</a>${titolo('SYS·09 / IMPOSTAZIONI', z.nome.toUpperCase(), '', '')}${corpo}`;
 }
 const EVENTO_TXT = () => EVENTI_SUONO;
 const COLORI_DIS = ['#f4f4f2', '#e6dc2a', '#ffb02e', '#ff6464', '#ff3355', '#ff5c8a', '#b99dff', '#7aa7ff', '#4fd8ff', '#4dffc3', '#39ff88', '#8fcf6a'];
@@ -1076,6 +1120,148 @@ function campoDisegno(el, fine) {
 // ridisegna la pagina sotto la scheda (galleria o Home) senza perdere il punto
 function rinfrescaSotto() { clearTimeout(rinfrescaSotto.t); rinfrescaSotto.t = setTimeout(() => { const y = scrollY; render(false); scrollTo(0, y); }, 250); }
 
+// ---------- STUDIO HOME ----------
+// Una Home simulata che cambia mentre modifichi disegno, sfondo, colori e animazioni; poi applichi o salvi come preset
+let STUDIO = null;
+const DIS_CAMPI = ['entrata', 'effetto', 'aureola', 'y', 'scala', 'specchia', 'luce'];
+const disDi = g => JSON.parse(JSON.stringify(Object.fromEntries(DIS_CAMPI.map(k => [k, g[k]]))));
+function openStudio({ disegno, preset } = {}) {
+  const H = imp().home, p = preset && H.preset.find(x => x.id === preset), L = lookAttivo();
+  const id = p?.disegno || disegno || (L.g?.id) || H.galleria[0]?.id, g = H.galleria.find(x => x.id === id) || H.galleria[0];
+  STUDIO = { disegno: g.id, dis: p ? JSON.parse(JSON.stringify(p.dis)) : disDi(g), stile: p?.stile ?? (disegno ? H.stile : L.stile), colore: p?.colore ?? (disegno ? H.colore : L.colore),
+    fondale: p?.fondale ?? (disegno ? H.fondale : L.fondale), intensita: p?.intensita ?? (disegno ? H.intensita : L.intensita), presetId: p?.id || null, nome: p?.nome || '',
+    modo: STUDIO?.modo || (innerWidth > 900 ? 'pc' : 'tel'), scelta: false };
+  if (!p && !disegno && L.preset) { const lp = H.preset.find(x => x.id === L.preset); if (lp) { STUDIO.presetId = lp.id; STUDIO.nome = lp.nome; STUDIO.dis = JSON.parse(JSON.stringify(lp.dis)); } }
+  disegnaStudio(true);
+}
+const gStudio = () => imp().home.galleria.find(x => x.id === STUDIO.disegno) || imp().home.galleria[0];
+const lookStudio = () => { const g = gStudio(); return { g: { ...g, ...STUDIO.dis, aureola: { ...g.aureola, ...STUDIO.dis.aureola } }, stile: STUDIO.stile, colore: STUDIO.colore, fondale: STUDIO.fondale, intensita: STUDIO.intensita }; };
+const SIM = { tel: [390, 800], pc: [1280, 760] };
+function simHtml(gioca) {
+  const L = lookStudio(), [W, Hh] = SIM[STUDIO.modo];
+  return `<div class="sim-schermo ${STUDIO.modo}" style="width:${W}px;height:${Hh}px;--hc:${L.colore || 'var(--accent)'};--simh:${Hh}px">
+    ${L.fondale !== 'nessuno' ? `<div class="fondale fd-${L.fondale} sim-fd" style="--fi:${L.intensita}"></div>` : ''}
+    <div class="sim-top"><span class="sim-menu"></span><span class="logo logo-tri"><i class="lg1"></i><i class="lg2"></i><i class="lg3"></i></span><span class="sim-acc"></span></div>
+    <div class="sim-app">${viewHome(L, 'sim ' + (gioca && !FERMO() ? 'gioca' : 'fermo'))}</div></div>`;
+}
+function adattaSim() {
+  const box = $('#simbox'), sc = box?.querySelector('.sim-schermo'); if (!sc) return;
+  const [W, Hh] = SIM[STUDIO.modo], maxH = Math.min(innerHeight * (innerWidth > 900 ? .66 : .36), 560);
+  const k = Math.min(box.clientWidth / W, maxH / Hh);
+  sc.style.transform = `scale(${k})`; sc.style.left = Math.max(0, (box.clientWidth - W * k) / 2) + 'px'; box.style.height = Math.round(Hh * k) + 'px';
+}
+function aggiornaSim(gioca = false) { const b = $('#simbox'); if (!b) return; b.innerHTML = simHtml(gioca); adattaSim(); if (gioca) suoniHero(b); }
+addEventListener('resize', () => { if (STUDIO && $('#simbox')) adattaSim(); });
+const sOpz = (campo, val, lista, rend = (id, o) => `<b>${o.nome}</b>${o.desc ? `<small>${o.desc}</small>` : ''}`) => `<div class="opz" data-sgrp="${campo}">${Object.entries(lista).map(([id, o]) => `<button class="op ${String(val) === id ? 'on' : ''}" data-so="${campo}" data-v="${id}">${rend(id, o)}</button>`).join('')}</div>`;
+const sSw = (campo, on, testo, sotto = '') => `<button class="swi ${on ? 'on' : ''}" role="switch" aria-checked="${on}" data-ssw="${campo}"><span class="swi-t"><b>${testo}</b>${sotto ? `<small>${sotto}</small>` : ''}</span><i></i></button>`;
+const FMT_S = { pct: v => Math.round(v * 100) + '%', perc: v => v + '%', n: v => v };
+const sSl = (campo, nome, min, max, step, v, fmt) => `<label class="vol">${nome}<input type="range" min="${min}" max="${max}" step="${step}" value="${v}" data-sr="${campo}" data-fmt="${fmt}"><span>${FMT_S[fmt](v)}</span></label>`;
+function studioHtml() {
+  const S = STUDIO, H = imp().home, g = gStudio(), a = S.dis.aureola, r = riconosci(g);
+  const nomeSugg = `${r.modello === 'Vari' ? g.nome : r.modello} · ${FONDALI[S.fondale].nome}`.slice(0, 30);
+  return `<button class="btn small x" data-close>Chiudi ✕</button><div class="code">HOME · STUDIO${S.presetId ? ' · PRESET' : ''}</div>
+  <div class="studio">
+    <div class="studio-sim"><div class="sim-barra"><div class="seg" role="group" aria-label="Schermo"><button class="${S.modo === 'tel' ? 'on' : ''}" data-stmodo="tel">📱 Telefono</button><button class="${S.modo === 'pc' ? 'on' : ''}" data-stmodo="pc">🖥 PC</button></div><button class="btn small" data-stplay>▶ Rivedi</button></div>
+      <div class="simbox" id="simbox" aria-label="Anteprima della Home">${simHtml(true)}</div></div>
+    <div class="studio-ctrl">
+      <h2>Disegno</h2>
+      <div class="st-dis"><span class="st-th">${miniLook({ ...lookStudio(), fondale: 'nessuno' })}</span><span class="st-dn"><input class="inl" value="${esc(g.nome)}" maxlength="40" data-stnome aria-label="Nome del disegno"><small>${esc(r.modello)} · ${esc(r.serie)}</small></span><button class="btn small" data-stcambia aria-expanded="${S.scelta}">${S.scelta ? 'Chiudi' : 'Cambia'}</button></div>
+      ${S.scelta ? `<div class="st-scelta">${filtriGalHtml(H.galleria)}<div class="gal">${H.galleria.map(x => `<div class="galit ${x.id === S.disegno ? 'on' : ''}" data-gid="${esc(x.id)}" ${visibileGal(x) ? '' : 'hidden'}><button class="galsel" data-stdis="${esc(x.id)}"><span class="dis-pv">${x.svg ? MECHA_SVG : `<img src="${esc(x.url)}" alt="" loading="lazy">`}</span><b>${esc(x.nome)}</b></button></div>`).join('')}</div></div>` : ''}
+      <h2>Sfondo</h2>
+      ${sOpz('fondale', S.fondale, FONDALI, (id, f) => `<span class="fd-pv">${id === 'nessuno' ? '' : `<span class="fondale fd-${id}"></span>`}</span><b>${f.nome}</b>`)}
+      ${sSl('intensita', 'Intensità', .1, 1, .05, S.intensita, 'pct')}
+      <h3>Colore del disegno e dello sfondo</h3><p class="muted small">Vale per i disegni a un colore e per lo sfondo. I disegni "a colori" tengono i loro colori.</p>
+      <div class="row colrow"><button class="chip ${S.colore ? '' : 'on'}" data-shcol=""><span class="acc-sw" style="--a:${coloreAccento()}"></span> Come il colore principale</button>
+        ${COLORI_DIS.map(c => `<button class="colsw ${S.colore === c ? 'on' : ''}" style="--c:${c}" data-shcol="${c}" aria-label="Colore ${c}"></button>`).join('')}
+        <label class="colpick">Altro <input type="color" value="${S.colore || coloreAccento()}" data-sc="colore" aria-label="Colore del disegno"></label></div>
+      <h2>Stile delle linee</h2>${g.colori ? '<p class="muted small">Questo disegno è a colori: lo stile vale per i disegni a un colore.</p>' : ''}
+      ${sOpz('stile', S.stile, STILI, (id, st) => `<span class="sti-pv st-${id}" style="--hero:url('${esc(g.url)}')"><i></i></span><b>${st.nome}</b>`)}
+      <h2>Animazione</h2><h3>Entrata</h3>${sOpz('dis.entrata', S.dis.entrata, ENTRATE)}<h3>Effetto continuo</h3>${sOpz('dis.effetto', S.dis.effetto, EFFETTI)}
+      <h2>Aureola</h2>
+      <div class="swis">${sSw('dis.aureola.on', a.on, 'Mostra l\'aureola', 'Dietro al disegno')}${sSw('dis.aureola.gira', a.gira, 'Gira', 'Spento = ferma')}${sSw('dis.aureola.fuoco', a.fuoco, 'Colori del fuoco', 'Giallo, arancio e rosso')}${sSw('dis.aureola.arcobaleno', a.arcobaleno, 'Tutti i colori', 'Arcobaleno')}</div>
+      <h3>Forma</h3>${sOpz('dis.aureola.forma', a.forma, FORME_AUREOLA)}
+      <div class="row colrow"><label class="colpick">Colore <input type="color" value="${a.colore}" data-sc="dis.aureola.colore"></label>${['#e6dc2a', '#ff6464', '#7aa7ff', '#5fd6a0', '#ff9d52', '#b99dff', '#f4f4f2'].map(c => `<button class="colsw" style="--c:${c}" data-sacol="${c}" aria-label="Colore ${c}"></button>`).join('')}</div>
+      ${sSl('dis.aureola.dim', 'Grandezza', 40, 180, 5, a.dim, 'perc')}${sSl('dis.aureola.y', 'Altezza', 0, 120, 1, a.y, 'perc')}${sSl('dis.aureola.x', 'Sinistra / destra', 10, 90, 1, a.x, 'perc')}${sSl('dis.aureola.raggi', 'Raggi', 6, 32, 1, a.raggi, 'n')}
+      <h2>Posizione e luce</h2>
+      ${sSl('dis.scala', 'Grandezza', .4, 1.6, .05, S.dis.scala, 'pct')}${sSl('dis.y', 'Su / giù', -40, 40, 1, S.dis.y, 'perc')}${sSl('dis.luce', 'Luminosità', .1, 1, .05, S.dis.luce, 'pct')}
+      <div class="swis">${sSw('dis.specchia', S.dis.specchia, 'Specchia', 'Guarda dall\'altra parte')}</div>
+      <h2>${S.presetId ? 'Preset' : 'Salva come preset'}</h2>
+      <p class="muted small">${S.presetId ? 'Stai modificando un preset salvato: "Aggiorna" lo sovrascrive, "Salva come nuovo" ne crea un altro.' : 'Il preset ricorda tutto quello che vedi nella Home simulata. Puoi metterne fino a 10 in rotazione.'}</p>
+      <label class="st-pnome"><span>Nome</span><input id="stpnome" value="${esc(S.nome)}" placeholder="${esc(nomeSugg)}" maxlength="30"></label>
+      ${S.presetId ? '<div class="row" style="margin-top:10px"><button class="btn" data-stnuovo>Salva come nuovo preset</button><button class="btn small danger" data-stpdel>Elimina il preset</button></div>' : ''}
+      ${g.base ? '' : `<div class="row" style="margin-top:18px"><button class="btn small danger" data-galdel="${esc(g.id)}">Elimina il disegno dalla galleria</button></div>`}
+    </div>
+    <div class="st-piede"><button class="btn pri" data-stapplica>Applica alla Home</button><button class="btn" data-stsalva>${S.presetId ? 'Aggiorna il preset' : '★ Salva preset'}</button></div>
+  </div>`;
+}
+function disegnaStudio(apri = false) {
+  const sh = $('.sheet'), y = sh?.scrollTop || 0;
+  if (apri || !sh || $('#drawer').hidden) { openDrawer(studioHtml()); $('.sheet').classList.add('sheet-studio'); }
+  else { sh.innerHTML = studioHtml(); sh.scrollTop = y; }
+  adattaSim(); requestAnimationFrame(adattaSim); suoniHero($('#simbox'));
+}
+const prendi = (o, path) => path.split('.').reduce((x, k) => x?.[k], o);
+const metti = (o, path, v) => { const k = path.split('.'), u = k.pop(); k.reduce((x, j) => x[j], o)[u] = v; };
+function studioClick(t) {
+  const S = STUDIO; if (!S || !t.closest('.studio')) return false;
+  if (t.dataset.so) {
+    metti(S, t.dataset.so, t.dataset.v); if (t.dataset.so === 'dis.aureola.forma') S.dis.aureola.on = true;
+    $$(`[data-so="${t.dataset.so}"]`).forEach(b => b.classList.toggle('on', b === t)); suona('tap');
+    if (t.dataset.so === 'dis.aureola.forma') syncSw();
+    aggiornaSim(t.dataset.so === 'dis.entrata'); return true;
+  }
+  if (t.dataset.ssw) {
+    const v = !prendi(S, t.dataset.ssw); metti(S, t.dataset.ssw, v);
+    if (v && t.dataset.ssw === 'dis.aureola.fuoco') { S.dis.aureola.arcobaleno = false; S.dis.aureola.on = true; }
+    if (v && t.dataset.ssw === 'dis.aureola.arcobaleno') { S.dis.aureola.fuoco = false; S.dis.aureola.on = true; }
+    syncSw(); suona(v ? 'conferma' : 'annulla'); aggiornaSim(false); return true;
+  }
+  if ('shcol' in t.dataset) { S.colore = t.dataset.shcol; $$('[data-shcol]').forEach(b => b.classList.toggle('on', b === t)); const c = $('[data-sc="colore"]'); if (c && S.colore) c.value = S.colore; aggiornaSim(); return true; }
+  if (t.dataset.sacol) { Object.assign(S.dis.aureola, { colore: t.dataset.sacol, on: true, fuoco: false, arcobaleno: false }); const c = $('[data-sc="dis.aureola.colore"]'); if (c) c.value = t.dataset.sacol; syncSw(); aggiornaSim(); return true; }
+  if (t.dataset.stmodo) { S.modo = t.dataset.stmodo; $$('[data-stmodo]').forEach(b => b.classList.toggle('on', b === t)); aggiornaSim(true); return true; }
+  if ('stplay' in t.dataset) { aggiornaSim(true); return true; }
+  if ('stcambia' in t.dataset) { S.scelta = !S.scelta; disegnaStudio(); return true; }
+  if (t.dataset.stdis) { const g = imp().home.galleria.find(x => x.id === t.dataset.stdis); if (!g) return true; S.disegno = g.id; S.dis = disDi(g); S.scelta = false; suona('conferma'); disegnaStudio(); $('.sheet').scrollTop = 0; return true; }
+  if ('stapplica' in t.dataset) {
+    const H = imp().home, cambia = H.rotazione !== 'fisso';
+    salvaImp({ home: { disegno: S.disegno, stile: S.stile, colore: S.colore, fondale: S.fondale, intensita: S.intensita, ...(cambia ? { rotazione: 'fisso' } : {}), galleria: H.galleria.map(g => g.id === S.disegno ? { ...g, ...JSON.parse(JSON.stringify(S.dis)) } : g) } });
+    try { sessionStorage.removeItem('hero-apertura'); sessionStorage.removeItem('preset-apertura'); } catch {}
+    suona('conferma'); closeDrawer(); STUDIO = null; location.hash = '#/home';
+    toast(cambia ? 'Applicato alla Home · la rotazione è in pausa (la riaccendi in Impostazioni › Home e sfondo)' : 'Applicato alla Home', cambia); return true;
+  }
+  if ('stsalva' in t.dataset || 'stnuovo' in t.dataset) {
+    const H = imp().home, nome = ($('#stpnome')?.value || '').trim() || $('#stpnome')?.placeholder || 'Preset';
+    const nuovo = 'stnuovo' in t.dataset || !S.presetId;
+    if (nuovo && H.preset.length >= 40) { suona('errore'); toast('Hai già 40 preset: eliminane uno'); return true; }
+    const id = nuovo ? 'p' + Date.now().toString(36) : S.presetId;
+    const p = { id, nome, disegno: S.disegno, dis: JSON.parse(JSON.stringify(S.dis)), stile: S.stile, colore: S.colore, fondale: S.fondale, intensita: S.intensita };
+    const preset = nuovo ? [...H.preset, p] : H.preset.map(x => x.id === id ? p : x);
+    const giro = nuovo && H.presetGiro.length < 10 ? [...H.presetGiro, id] : H.presetGiro;
+    salvaImp({ home: { preset, presetGiro: giro } }); S.presetId = id; S.nome = nome;
+    suona('conferma'); toast(nuovo ? `Preset "${nome}" salvato${giro.includes(id) ? ' e messo in rotazione' : ''}` : `Preset "${nome}" aggiornato`, true);
+    disegnaStudio(); rinfrescaSotto(); return true;
+  }
+  if ('stpdel' in t.dataset) {
+    const H = imp().home, p = H.preset.find(x => x.id === S.presetId); if (!p) return true;
+    if (!confirm(`Eliminare il preset "${p.nome}"? Il disegno resta nella galleria.`)) return true;
+    salvaImp({ home: { preset: H.preset.filter(x => x.id !== p.id), presetGiro: H.presetGiro.filter(x => x !== p.id) } });
+    S.presetId = null; S.nome = ''; toast('Preset eliminato'); disegnaStudio(); rinfrescaSotto(); return true;
+  }
+  return false;
+}
+function syncSw() { $$('[data-ssw]').forEach(b => { const v = !!prendi(STUDIO, b.dataset.ssw); b.classList.toggle('on', v); b.setAttribute('aria-checked', v); }); }
+function studioInput(el, fine) {
+  if (!STUDIO || !el.closest('.studio')) return false;
+  if (el.dataset.sr) { const v = +el.value; metti(STUDIO, el.dataset.sr, v); const sp = el.nextElementSibling; if (sp) sp.textContent = FMT_S[el.dataset.fmt](v); aggiornaSim(); return true; }
+  if (el.dataset.sc) {
+    metti(STUDIO, el.dataset.sc, el.value);
+    if (el.dataset.sc === 'dis.aureola.colore') { Object.assign(STUDIO.dis.aureola, { on: true, fuoco: false, arcobaleno: false }); syncSw(); }
+    if (el.dataset.sc === 'colore') $$('[data-shcol]').forEach(b => b.classList.toggle('on', b.dataset.shcol === el.value));
+    aggiornaSim(); return true;
+  }
+  if ('stnome' in el.dataset && fine) { const n = el.value.trim().slice(0, 40); if (n) { salvaDisegno(STUDIO.disegno, { nome: n }); rinfrescaSotto(); } return true; }
+  return 'stnome' in el.dataset;
+}
 // Carica un disegno (Blob/File) nello spazio online e restituisce l'indirizzo
 const comeDataUrl = b => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = no; r.readAsDataURL(b); });
 async function caricaDisegno(blob) { const { url } = await api('impostazioni/immagine', { method: 'POST', body: { dataUrl: await comeDataUrl(blob), tipo: 'home' } }); return url; }
@@ -1695,10 +1881,31 @@ document.addEventListener('click', e => {
 }, true);
 document.addEventListener('click', async e => {
   if (e.target.id === 'drawer') return closeDrawer();
-  const t = e.target.closest('[data-pinsalva],[data-pinora],[data-pinvia],[data-preset],[data-galfil],[data-hcol],[data-cartcollega],[data-cartcontrolla],[data-cartvia],[data-galmod],[data-galplay],[data-galopz],[data-galsw],[data-galcol],[data-galdel],[data-accvia],[data-salta],[data-noevid],[data-imp],[data-impsw],[data-prova],[data-impreset],[data-consdes],[data-consst],[data-chatcat],[data-cpk],[data-cpksalva],[data-cpkauto],[data-hkf],[data-hkapri],[data-hkreset],[data-scegliev],[data-evidenza],[data-chiedikit],[data-chiedi],[data-destab],[data-desapri],[data-desnuovo],[data-desmod],[data-desdel],[data-desaggiorna],[data-offdel],[data-cercafoto],[data-inquadra],[data-account],[data-fab],[data-syncora],[data-qta],[data-editprod],[data-addlista],[data-installa],[data-esci],[data-esporta],[data-spesakit],[data-comprato],[data-ricomprato],[data-delvoce],[data-telefono],[data-addprod],[data-kit],[data-add],[data-close],[data-liv],[data-consegnato],[data-inarrivo],[data-tab],[data-metodo],[data-passo],[data-stop]');
+  const t = e.target.closest('[data-studio],[data-studis],[data-papri],[data-pnuovo],[data-pgiro],[data-protaz],[data-so],[data-ssw],[data-shcol],[data-sacol],[data-stmodo],[data-stplay],[data-stcambia],[data-stdis],[data-stapplica],[data-stsalva],[data-stnuovo],[data-stpdel],[data-pinsalva],[data-pinora],[data-pinvia],[data-preset],[data-galfil],[data-hcol],[data-cartcollega],[data-cartcontrolla],[data-cartvia],[data-galmod],[data-galplay],[data-galopz],[data-galsw],[data-galcol],[data-galdel],[data-accvia],[data-salta],[data-noevid],[data-imp],[data-impsw],[data-prova],[data-impreset],[data-consdes],[data-consst],[data-chatcat],[data-cpk],[data-cpksalva],[data-cpkauto],[data-hkf],[data-hkapri],[data-hkreset],[data-scegliev],[data-evidenza],[data-chiedikit],[data-chiedi],[data-destab],[data-desapri],[data-desnuovo],[data-desmod],[data-desdel],[data-desaggiorna],[data-offdel],[data-cercafoto],[data-inquadra],[data-account],[data-fab],[data-syncora],[data-qta],[data-editprod],[data-addlista],[data-installa],[data-esci],[data-esporta],[data-spesakit],[data-comprato],[data-ricomprato],[data-delvoce],[data-telefono],[data-addprod],[data-kit],[data-add],[data-close],[data-liv],[data-consegnato],[data-inarrivo],[data-tab],[data-metodo],[data-passo],[data-stop]');
   if (!t) return;
   if ('stop' in t.dataset) return; // link dentro una card
   try {
+    if (studioClick(t)) return;
+    if ('studio' in t.dataset) return openStudio();
+    if (t.dataset.studis) return openStudio({ disegno: t.dataset.studis });
+    if (t.dataset.papri) return openStudio({ preset: t.dataset.papri });
+    if ('pnuovo' in t.dataset) { openStudio(); STUDIO.presetId = null; STUDIO.nome = ''; return disegnaStudio(); }
+    if (t.dataset.pgiro) {
+      const H = imp().home, id = t.dataset.pgiro, dentro = H.presetGiro.includes(id);
+      if (!dentro && H.presetGiro.length >= 10) { suona('errore'); return toast('Massimo 10 preset in rotazione: togline uno'); }
+      const giro = dentro ? H.presetGiro.filter(x => x !== id) : [...H.presetGiro, id];
+      salvaImp({ home: { presetGiro: giro } }); suona(dentro ? 'annulla' : 'conferma');
+      const y = scrollY; render(false); scrollTo(0, y);
+      return toast(dentro ? 'Tolto dalla rotazione' : `In rotazione (${giro.length}/10)`);
+    }
+    if ('protaz' in t.dataset) {
+      const H = imp().home, on = H.rotazione !== 'preset';
+      if (on && !H.presetGiro.length) { suona('errore'); return toast('Prima salva almeno un preset dallo Studio Home'); }
+      salvaImp({ home: { rotazione: on ? 'preset' : 'fisso' } }); suona(on ? 'conferma' : 'annulla');
+      try { sessionStorage.removeItem('preset-apertura'); } catch {}
+      const y = scrollY; render(false); scrollTo(0, y);
+      return toast(on ? `A ogni apertura uno dei tuoi ${H.presetGiro.length} preset a caso` : 'Rotazione dei preset spenta');
+    }
     if (t.dataset.cercafoto) { e.stopPropagation(); return openFotoCerca(t.dataset.cercafoto); }
     if (t.dataset.inquadra) return openInquadra(t.dataset.inquadra);
     if ('account' in t.dataset) { e.preventDefault(); return openTelefono(); }
@@ -1747,7 +1954,7 @@ document.addEventListener('click', async e => {
     }
     if (t.dataset.prova) { if (!imp().suoni) return toast('Accendi prima i suoni'); return suona(t.dataset.prova, true); }
     // ---- galleria dei disegni della Home ----
-    if (t.dataset.galmod) return openDisegno(t.dataset.galmod);
+    if (t.dataset.galmod) return openStudio({ disegno: t.dataset.galmod });
     if ('galplay' in t.dataset) { const h = $('#disprev .home-hero'); h?.classList.remove('fermo'); return rigiocaHero(h); }
     const dis = $('.sheet')?.dataset.disegno;
     if (t.dataset.galopz && dis) {
@@ -1773,7 +1980,8 @@ document.addEventListener('click', async e => {
       const g = imp().home.galleria.find(x => x.id === t.dataset.galdel); if (!g || g.base) return;
       if (!confirm(`Eliminare "${g.nome}" dalla galleria?`)) return;
       const H = imp().home; salvaImp({ home: { galleria: H.galleria.filter(x => x.id !== g.id), disegno: H.disegno === g.id ? 'rx78' : H.disegno } });
-      closeDrawer(); render(false); return toast('Disegno eliminato');
+      if (H.preset.some(p => p.disegno === g.id)) { const pr = imp().home.preset.filter(p => p.disegno !== g.id); salvaImp({ home: { preset: pr, presetGiro: imp().home.presetGiro.filter(id => pr.some(p => p.id === id)) } }); }
+      STUDIO = null; closeDrawer(); render(false); return toast('Disegno eliminato');
     }
     if ('accvia' in t.dataset) { salvaImp({ account: null }); const y = scrollY; render(false); scrollTo(0, y); return toast('Pulsante Account come prima'); }
     if ('impreset' in t.dataset) { if (!confirm('Tornare alle impostazioni di base? La galleria dei disegni e l\'immagine dell\'Account restano.')) return; salvaImp({ tema: 'antracite', accento: 'bianco', carattere: 'tecnico', testo: 'normale', animazioni: 'piene', suoni: true, volume: .8, set: 'plancia', avvio: 'tocca', eventi: { tocchi: true, aperture: true, conferme: true, fasi: true, avvio: true }, home: { disegno: 'rx78', rotazione: 'fisso', stile: 'linee', evidenza: true, numeri: true, saluto: true } }); render(false); return toast('Impostazioni di base'); }
@@ -1877,6 +2085,7 @@ document.addEventListener('submit', async e => {
   const t = e.target.t.value.trim(); if (t) await salvaLista([...(DB.lista || []), { testo: t, fatto: false }]);
 });
 document.addEventListener('change', async e => {
+  if (studioInput(e.target, true)) return;
   if (e.target.dataset.galsf) { if (e.target.dataset.galsf === 'modello') GALMOD = e.target.value; else GALSER = e.target.value; return filtraGal(); }
   if ('heroimg' in e.target.dataset) { const f = [...e.target.files]; e.target.value = ''; return openHeroImg(f); }
   if ('accimg' in e.target.dataset) { const f = e.target.files[0]; e.target.value = ''; return caricaAccount(f); }
@@ -1912,7 +2121,7 @@ document.addEventListener('change', async e => {
   await api('ordini/' + id, { method: 'PATCH', body: { cambio_eur: +cambio.toFixed(4) } }); await reload(); render(false); toast('Cambio aggiornato');
 });
 function aggiornaMateriali() { const l = $('#matlista'); if (l) l.innerHTML = listaMateriali(); else render(false); }
-document.addEventListener('input', e => { if (e.target.dataset.galf) return campoDisegno(e.target, false); if (e.target.dataset.impcol) { const v = e.target.value, I = imp(); applicaImp(e.target.dataset.impcol === 'accentoMio' ? { ...I, accento: 'mio', accentoMio: v } : { ...I, home: { ...I.home, colore: v } }); return; } if ('fondint' in e.target.dataset) { const sp = e.target.nextElementSibling; if (sp) sp.textContent = Math.round(e.target.value * 100) + '%'; return; } if ('volume' in e.target.dataset) { const sp = e.target.nextElementSibling; if (sp) sp.textContent = Math.round(e.target.value * 100) + '%'; return; } if (e.target.id === 'cercakit') { HK.q = e.target.value; aggiornaGriglia(); return; } if (e.target.id === 'cercamat') { CERCA_MAT = e.target.value; $('#matlista').innerHTML = listaMateriali(); } });
+document.addEventListener('input', e => { if (studioInput(e.target, false)) return; if (e.target.dataset.galf) return campoDisegno(e.target, false); if (e.target.dataset.impcol) { const v = e.target.value, I = imp(); applicaImp(e.target.dataset.impcol === 'accentoMio' ? { ...I, accento: 'mio', accentoMio: v } : { ...I, home: { ...I.home, colore: v } }); return; } if ('fondint' in e.target.dataset) { const sp = e.target.nextElementSibling; if (sp) sp.textContent = Math.round(e.target.value * 100) + '%'; return; } if ('volume' in e.target.dataset) { const sp = e.target.nextElementSibling; if (sp) sp.textContent = Math.round(e.target.value * 100) + '%'; return; } if (e.target.id === 'cercakit') { HK.q = e.target.value; aggiornaGriglia(); return; } if (e.target.id === 'cercamat') { CERCA_MAT = e.target.value; $('#matlista').innerHTML = listaMateriali(); } });
 document.addEventListener('keydown', e => { if (e.key === 'Escape') closeDrawer(); });
 window.addEventListener('hashchange', () => { $('#drawer').hidden = true; if (!location.hash.startsWith('#/guida/')) TAB = 'metodo'; render(); scrollTo(0, 0); });
 

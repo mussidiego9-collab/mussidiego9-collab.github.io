@@ -52,7 +52,7 @@ export const EFFETTI = { nessuno: { nome: 'Nessuno' }, respiro: { nome: 'Respiro
   fluttua: { nome: 'Fluttua', desc: 'Galleggia in assenza di gravità' }, pulsa: { nome: 'Pulsazione', desc: 'Si avvicina e allontana piano' },
   cromatico: { nome: 'Cromatico', desc: 'Bordi rossi e blu come un vecchio monitor' }, scansiona: { nome: 'Scanner', desc: 'Una linea di luce lo percorre' },
   ondeggia: { nome: 'Ondeggia', desc: 'Oscilla appena a destra e sinistra' } };
-export const ROTAZIONI = { fisso: { nome: 'Sempre quello scelto' }, apertura: { nome: 'Uno diverso a ogni apertura' }, giorno: { nome: 'Uno diverso ogni giorno' } };
+export const ROTAZIONI = { fisso: { nome: 'Sempre quello scelto' }, preset: { nome: 'Uno dei miei preset a caso', desc: 'A ogni apertura' }, apertura: { nome: 'Un disegno diverso a ogni apertura' }, giorno: { nome: 'Un disegno diverso ogni giorno' } };
 export const AVVII = { tocca: { nome: 'Tocca per accendere', desc: 'Schermata di avvio con il suono del reattore' }, auto: { nome: 'Automatico', desc: 'Parte da solo (senza suono: il telefono lo blocca)' }, no: { nome: 'Niente', desc: 'Apre subito la Home' } };
 export const SET_SUONI = {
   plancia: { nome: 'Plancia', desc: 'Bip puliti da cabina di pilotaggio' },
@@ -115,7 +115,7 @@ export function pulisciDisegno(x = {}, base = {}) {
     id: String(x.id || base.id || '').replace(/[^a-z0-9-]/gi, '').slice(0, 40), nome: String(x.nome ?? base.nome ?? 'Disegno').slice(0, 40),
     url: base.base ? base.url : (typeof x.url === 'string' && /^https:\/\//.test(x.url) ? x.url.slice(0, 500) : ''), base: !!base.base, svg: !!base.svg,
     ...(['modello', 'serie', 'stile', 'fonte'].reduce((o, k) => (typeof x[k] === 'string' && x[k].trim() ? { ...o, [k]: x[k].trim().slice(0, 40) } : o), {})),
-    colori: !!x.colori, chiave: typeof x.chiave === 'string' ? x.chiave.replace(/[^a-z0-9-]/gi, '').slice(0, 60) : undefined,
+    colori: !!x.colori, chiave: typeof x.chiave === 'string' ? x.chiave.replace(/[^\w-]/g, '').slice(0, 90) : undefined,
     entrata: scegli(x.entrata ?? base.entrata, ENTRATE, DEF_DIS.entrata), effetto: scegli(x.effetto ?? base.effetto, EFFETTI, DEF_DIS.effetto),
     aureola: { on: !!a.on, gira: a.gira !== false, forma: ['anello', 'raggi', 'entrambi'].includes(a.forma) ? a.forma : 'anello', colore: hex(a.colore, '#e6dc2a'), fuoco: !!a.fuoco && !a.arcobaleno, arcobaleno: !!a.arcobaleno, dim: num(a.dim, 40, 180, 100), x: num(a.x, 10, 90, 50), y: num(a.y, 0, 120, 32), raggi: Math.round(num(a.raggi, 6, 32, 16)) },
     y: num(x.y ?? base.y, -40, 40, 0), scala: num(x.scala ?? base.scala, .4, 1.6, 1), specchia: !!(x.specchia ?? base.specchia), luce: num(x.luce ?? base.luce, .1, 1, .5),
@@ -152,11 +152,20 @@ export function pulisci(x = {}) {
       pinterest: typeof h.pinterest === 'string' ? h.pinterest.trim().slice(0, 300) : '',
       pinVisti: Array.isArray(h.pinVisti) ? h.pinVisti.map(String).filter(v => /^[\w-]{1,80}$/.test(v)).slice(-600) : [],
       pacchettoV: num(h.pacchettoV, 0, 9999, 0),
+      preset: (Array.isArray(h.preset) ? h.preset : []).map(pulisciPreset).filter(p => p.id && p.disegno).slice(0, 40),
+      presetGiro: (Array.isArray(h.presetGiro) ? h.presetGiro : []).map(String).filter((id, i, l) => l.indexOf(id) === i && (h.preset || []).some(p => p && p.id === id)).slice(0, 10),
       pacchetti: Array.isArray(h.pacchetti) ? h.pacchetti.map(String).filter(v => /^[\w-]{1,60}$/.test(v)).slice(-100) : [],
     },
   };
 }
 
+// Preset della Home: disegno + sue regolazioni + sfondo, stile e colore. Fino a 40, e fino a 10 nella rotazione casuale
+export function pulisciPreset(p = {}) {
+  const d = pulisciDisegno({ ...(p.dis || {}), id: 'p', url: 'https://x' });
+  return { id: String(p.id || '').replace(/[^a-z0-9-]/gi, '').slice(0, 30), nome: String(p.nome || 'Preset').trim().slice(0, 30) || 'Preset', disegno: String(p.disegno || '').replace(/[^a-z0-9-]/gi, '').slice(0, 40),
+    dis: { entrata: d.entrata, effetto: d.effetto, aureola: d.aureola, y: d.y, scala: d.scala, specchia: d.specchia, luce: d.luce },
+    stile: scegli(p.stile, STILI, 'linee'), colore: hex(p.colore, ''), fondale: scegli(p.fondale, FONDALI, 'nessuno'), intensita: num(p.intensita, .1, 1, .8) };
+}
 const CHIAVE = 'atelier-imp';
 export function leggiLocale() { try { return pulisci(JSON.parse(localStorage.getItem(CHIAVE) || '{}')); } catch { return pulisci(); } }
 
