@@ -10,7 +10,7 @@ export const TEMI = {
 };
 export const ACCENTI = {
   bianco: { nome: 'Bianco', hex: '#f4f4f2' }, giallo: { nome: 'Giallo antenna', hex: '#e6dc2a' }, rosso: { nome: 'Rosso', hex: '#ff6464' },
-  blu: { nome: 'Blu', hex: '#7aa7ff' }, verde: { nome: 'Verde GN', hex: '#5fd6a0' }, arancio: { nome: 'Arancio', hex: '#ff9d52' }, viola: { nome: 'Viola', hex: '#b99dff' },
+  blu: { nome: 'Blu', hex: '#7aa7ff' }, tekkadan: { nome: 'Ferro e sangue', hex: '#e0262a', segreto: true }, verde: { nome: 'Verde GN', hex: '#5fd6a0' }, arancio: { nome: 'Arancio', hex: '#ff9d52' }, viola: { nome: 'Viola', hex: '#b99dff' },
 };
 export const CARATTERI = {
   tecnico: { nome: 'Tecnico', desc: 'Moderno e leggibile', font: '"Space Grotesk"', tit: '"Space Grotesk"', mono: '"JetBrains Mono"' },
@@ -21,28 +21,65 @@ export const CARATTERI = {
 };
 export const TESTI = { piccolo: { nome: 'Piccolo', z: .92 }, normale: { nome: 'Normale', z: 1 }, grande: { nome: 'Grande', z: 1.1 }, enorme: { nome: 'Molto grande', z: 1.2 } };
 export const ANIMAZIONI = { piene: { nome: 'Tutte', desc: 'Effetti da plancia, scansioni e transizioni' }, ridotte: { nome: 'Ridotte', desc: 'Solo le transizioni essenziali' }, nessuna: { nome: 'Nessuna', desc: 'Tutto fermo e immediato' } };
-export const DISEGNI = {
-  rx78: { nome: 'Gundam a linee', src: '/img/hero-linee.webp' },
-  logo: { nome: 'Il tuo logo', src: '/logo-grande.svg' },
-  mio: { nome: 'Una tua immagine', src: null },
-  nessuno: { nome: 'Nessun disegno', src: null },
-};
 export const STILI = { linee: { nome: 'Linee bianche' }, accento: { nome: 'Col tuo colore' }, blueprint: { nome: 'Progetto tecnico' }, ologramma: { nome: 'Ologramma' } };
+export const ENTRATE = { dissolvenza: { nome: 'Dissolvenza', desc: 'Appare piano' }, discesa: { nome: 'Discesa', desc: 'Scende dall\'alto e atterra' }, manata: { nome: 'Manata', desc: 'Carica, colpisce e resta fermo' }, scansione: { nome: 'Scansione', desc: 'Si disegna dall\'alto in basso' }, nessuna: { nome: 'Nessuna', desc: 'Subito fermo' } };
+export const EFFETTI = { nessuno: { nome: 'Nessuno' }, respiro: { nome: 'Respiro', desc: 'Si muove piano su e giù' }, bagliore: { nome: 'Bagliore', desc: 'Si illumina a ondate' }, glitch: { nome: 'Disturbo', desc: 'Ogni tanto il segnale trema' } };
+export const ROTAZIONI = { fisso: { nome: 'Sempre quello scelto' }, apertura: { nome: 'Uno diverso a ogni apertura' }, giorno: { nome: 'Uno diverso ogni giorno' } };
+export const AVVII = { tocca: { nome: 'Tocca per accendere', desc: 'Schermata di avvio con il suono del reattore' }, auto: { nome: 'Automatico', desc: 'Parte da solo (senza suono: il telefono lo blocca)' }, no: { nome: 'Niente', desc: 'Apre subito la Home' } };
+export const SET_SUONI = {
+  plancia: { nome: 'Plancia', desc: 'Bip puliti da cabina di pilotaggio' },
+  mobile: { nome: 'Mobile Suit', desc: 'Servomotori, colpi metallici, pesante' },
+  newtype: { nome: 'Newtype', desc: 'Brillanti, con un\'eco luminosa' },
+  retro: { nome: 'Retro 8-bit', desc: 'Come un videogioco anni \'80' },
+  minimal: { nome: 'Minimal', desc: 'Tocchi morbidi e discreti' },
+  reattore: { nome: 'Reattore', desc: 'Segreto: ronzio di un reattore che si accende', segreto: true },
+};
+export const EVENTI_SUONO = { tocchi: 'Tocchi su pulsanti e link', aperture: 'Apertura di menu e schede', conferme: 'Step fatti e conferme', fasi: 'Fase completata', avvio: 'Avvio dell\'app' };
+// Disegni sempre presenti nella galleria della Home
+export const DISEGNI_BASE = [
+  { id: 'rx78', nome: 'Gundam a linee', url: '/img/hero-linee.webp', base: true },
+  { id: 'logo', nome: 'Il tuo logo', url: '/logo-grande.svg', base: true, scala: .75, y: 4, aureola: { on: true, colore: '#e6dc2a', dim: 95, y: 30 } },
+];
+const DEF_DIS = { entrata: 'dissolvenza', effetto: 'nessuno', aureola: { on: false, colore: '#e6dc2a', arcobaleno: false, dim: 100, y: 32, raggi: 16 }, y: 0, scala: 1, specchia: false, luce: .5 };
+const num = (v, min, max, d) => { v = +v; return Number.isFinite(v) ? Math.min(max, Math.max(min, v)) : d; };
+const hex = (v, d) => /^#[0-9a-f]{6}$/i.test(v || '') ? v : d;
+export function pulisciDisegno(x = {}, base = {}) {
+  const a = { ...DEF_DIS.aureola, ...(base.aureola || {}), ...(x.aureola || {}) };
+  return {
+    id: String(x.id || base.id || '').replace(/[^a-z0-9-]/gi, '').slice(0, 40), nome: String(x.nome ?? base.nome ?? 'Disegno').slice(0, 40),
+    url: base.base ? base.url : (typeof x.url === 'string' && /^https:\/\//.test(x.url) ? x.url.slice(0, 500) : ''), base: !!base.base,
+    entrata: scegli(x.entrata ?? base.entrata, ENTRATE, DEF_DIS.entrata), effetto: scegli(x.effetto ?? base.effetto, EFFETTI, DEF_DIS.effetto),
+    aureola: { on: !!a.on, colore: hex(a.colore, '#e6dc2a'), arcobaleno: !!a.arcobaleno, dim: num(a.dim, 40, 180, 100), y: num(a.y, 0, 80, 32), raggi: Math.round(num(a.raggi, 6, 32, 16)) },
+    y: num(x.y ?? base.y, -40, 40, 0), scala: num(x.scala ?? base.scala, .4, 1.6, 1), specchia: !!(x.specchia ?? base.specchia), luce: num(x.luce ?? base.luce, .1, 1, .5),
+  };
+}
 
-export const DEF = { tema: 'antracite', accento: 'bianco', carattere: 'tecnico', testo: 'normale', animazioni: 'piene', suoni: true, volume: .6,
-  home: { disegno: 'rx78', stile: 'linee', evidenza: true, numeri: true, saluto: true, sfondo: null } };
+export const DEF = { tema: 'antracite', accento: 'bianco', carattere: 'tecnico', testo: 'normale', animazioni: 'piene', suoni: true, volume: .8, set: 'plancia',
+  eventi: { tocchi: true, aperture: true, conferme: true, fasi: true, avvio: true }, avvio: 'tocca', account: null, segreti: [],
+  home: { disegno: 'rx78', rotazione: 'fisso', stile: 'linee', evidenza: true, numeri: true, saluto: true, galleria: [] } };
 
 const scegli = (v, lista, def) => Object.hasOwn(lista, v) ? v : def;
 export function pulisci(x = {}) {
-  const h = x.home || {};
+  const h = x.home || {}, ev = x.eventi || {};
+  // galleria: prima i disegni di base (con le tue modifiche), poi le tue immagini
+  const tue = Array.isArray(h.galleria) ? h.galleria : [];
+  if (h.sfondo && !tue.some(g => g.url === h.sfondo)) tue.push({ id: 'mio1', nome: 'La tua immagine', url: h.sfondo });   // dalla v0.8
+  const galleria = [...DISEGNI_BASE.map(b => pulisciDisegno(tue.find(g => g.id === b.id) || {}, b)),
+    ...tue.filter(g => !DISEGNI_BASE.some(b => b.id === g.id)).map(g => pulisciDisegno(g)).filter(g => g.id && g.url).slice(0, 30)];
+  let disegno = h.disegno === 'mio' ? (galleria.find(g => g.url === h.sfondo)?.id || 'rx78') : h.disegno;
+  if (!(disegno === 'nessuno' || galleria.some(g => g.id === disegno))) disegno = DEF.home.disegno;
   return {
     tema: scegli(x.tema, TEMI, DEF.tema), accento: scegli(x.accento, ACCENTI, DEF.accento), carattere: scegli(x.carattere, CARATTERI, DEF.carattere),
     testo: scegli(x.testo, TESTI, DEF.testo), animazioni: scegli(x.animazioni, ANIMAZIONI, DEF.animazioni),
-    suoni: x.suoni === undefined ? DEF.suoni : !!x.suoni, volume: Math.min(1, Math.max(0, Number.isFinite(+x.volume) ? +x.volume : DEF.volume)),
+    suoni: x.suoni === undefined ? DEF.suoni : !!x.suoni, volume: num(x.volume, 0, 1.5, DEF.volume), set: scegli(x.set, SET_SUONI, DEF.set),
+    eventi: Object.fromEntries(Object.keys(EVENTI_SUONO).map(k => [k, ev[k] === undefined ? true : !!ev[k]])),
+    avvio: scegli(x.avvio, AVVII, DEF.avvio),
+    account: typeof x.account === 'string' && /^https:\/\//.test(x.account) ? x.account.slice(0, 500) : null,
+    segreti: Array.isArray(x.segreti) ? x.segreti.filter(s => /^[a-z]{2,20}$/.test(s)).slice(0, 20) : [],
     home: {
-      disegno: scegli(h.disegno, DISEGNI, DEF.home.disegno), stile: scegli(h.stile, STILI, DEF.home.stile),
+      disegno, rotazione: scegli(h.rotazione, ROTAZIONI, 'fisso'), stile: scegli(h.stile, STILI, DEF.home.stile),
       evidenza: h.evidenza === undefined ? true : !!h.evidenza, numeri: h.numeri === undefined ? true : !!h.numeri, saluto: h.saluto === undefined ? true : !!h.saluto,
-      sfondo: typeof h.sfondo === 'string' && /^https:\/\//.test(h.sfondo) ? h.sfondo.slice(0, 500) : null,
+      galleria,
     },
   };
 }

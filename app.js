@@ -5,7 +5,7 @@ import { COLORI, PRODOTTI, CASA, METODI, FASI, ANTIPANICO, FIGURE, consiglia, pa
 import { icoSez, icoProdotto, iconaProdotto, icoOggetto, icoOggettoCol } from './icone.js';
 import { aggiornaMenu } from './menu.js';
 import { FAQ, CATEGORIE, cerca as cercaGuida, spezza } from './chiedi.js';
-import { imp, applica as applicaImp, animazioni, TEMI, ACCENTI, CARATTERI, TESTI, ANIMAZIONI, DISEGNI, STILI } from './impostazioni.js';
+import { imp, applica as applicaImp, animazioni, TEMI, ACCENTI, CARATTERI, TESTI, ANIMAZIONI, STILI, ENTRATE, EFFETTI, ROTAZIONI, AVVII, SET_SUONI, EVENTI_SUONO } from './impostazioni.js';
 import { suona, ultimoSuono } from './suoni.js';
 import { consigliati, PRIORITA } from './consigli.js';
 
@@ -15,8 +15,16 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 const eur = n => (+n || 0).toLocaleString('it-IT', { style: 'currency', currency: 'EUR' });
 const money = (n, v) => v === 'EUR' ? eur(n) : `${(+n).toLocaleString('it-IT')} ${v === 'JPY' ? '¥' : esc(v)}`;
 const dataIt = d => d ? new Date(d + 'T12:00').toLocaleDateString('it-IT', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
-const APP_VER = '0.8.0';
+const APP_VER = '0.9.0';
 const NOVITA = [
+  'Galleria di disegni per la Home: carica le immagini dei Gundam che preferisci (anche più insieme), l\'app le trasforma in linee. Puoi sceglierne uno o farli girare a ogni apertura o ogni giorno.',
+  'Animazioni del disegno: discesa dall\'alto con atterraggio, manata che carica, colpisce e resta ferma, scansione; effetti respiro, bagliore e disturbo.',
+  'Aureola dietro al disegno (perfetta per il God Gundam): colore a scelta o tutti i colori, grandezza, altezza e numero di raggi.',
+  'Suoni più forti (volume fino al 150%) e 6 set diversi: Plancia, Mobile Suit, Newtype, Retro 8-bit, Minimal e uno segreto. Scegli anche quando suonare.',
+  'Avvio "Tocca per accendere": un tocco e senti il reattore partire.',
+  'Pulsante Account con un\'immagine tua (es. lo stemma Tekkadan).',
+  'Quando togli una fase a un kit (es. panel lining) la scheda resta dove sei, non torna in cima.',
+  'Qualche segreto nascosto nell\'app… prova a toccare più volte le cose. 😉',
   'Impostazioni (nel menu): tema, colore principale, stile di scrittura, grandezza del testo, animazioni e suoni.',
   'Home personalizzabile: disegno di sfondo (Gundam, il tuo logo o una TUA immagine trasformata in linee), 4 stili, e puoi togliere il kit in evidenza, i numeri e il saluto.',
   'L\'app si apre sempre sulla Home.',
@@ -62,7 +70,7 @@ async function api(path, opts = {}) {
   if (!r.ok) throw new Error(j.errore || 'Errore ' + r.status);
   return j;
 }
-async function reload() { DB = await api('stato'); if (!IMP_SALVO && DB.impostazioni && Object.keys(DB.impostazioni).length) applicaImp(DB.impostazioni); }
+async function reload() { DB = await api('stato'); if (!IMP_SALVO && DB.impostazioni && Object.keys(DB.impostazioni).length) { applicaImp(DB.impostazioni); aggiornaAccount(); } }
 function toast(msg, big = false) {
   const t = $('#toast'); t.innerHTML = big ? `<small>SISTEMA</small>${esc(msg)}` : esc(msg); t.className = 'toast' + (big ? ' big' : ''); t.hidden = false;
   clearTimeout(toast.t); toast.t = setTimeout(() => t.hidden = true, big ? 3200 : 2200);
@@ -492,16 +500,17 @@ async function salvaGuida(k, guida, forza = false) {
   }
   await api('kit/' + k.id, { method: 'PATCH', body: { guida, ...(stato !== prima ? { stato } : {}) } });
   await reload();
-  if (stato !== prima && statoIdx(stato) > statoIdx(prima)) { faseCompletata(stato === 'top_coat' && saltate(kk).size ? 'Kit finito' : STATI[statoIdx(stato)].nome); }
+  if (stato !== prima && statoIdx(stato) > statoIdx(prima)) { stato === 'top_coat' ? faseCompletata(k.nome, true) : faseCompletata(STATI[statoIdx(stato)].nome); }
 }
 // Animazione e suono quando completi una fase
-function faseCompletata(nome) {
-  suona('fase');
-  if (FERMO()) return toast(`Fase completata · ${nome}`, true);
+function faseCompletata(nome, missione = false) {
+  suona('fase'); if (missione) setTimeout(() => suona('ruggito'), 450);
+  const cod = missione ? 'MISSIONE COMPIUTA' : 'FASE COMPLETATA';
+  if (FERMO()) return toast(`${missione ? 'Missione compiuta' : 'Fase completata'} · ${nome}`, true);
   $('.fasefx')?.remove();
-  const d = document.createElement('div'); d.className = 'fasefx'; d.setAttribute('role', 'status');
-  d.innerHTML = `<div class="ff-in"><span class="ff-code">FASE COMPLETATA</span><b>${esc(nome)}</b><i class="ff-bar"></i></div>`;
-  document.body.append(d); d.onclick = () => d.remove(); setTimeout(() => d.remove(), 2300);
+  const d = document.createElement('div'); d.className = 'fasefx' + (missione ? ' missione' : ''); d.setAttribute('role', 'status');
+  d.innerHTML = `<div class="ff-in"><span class="ff-code">${cod}</span><b>${esc(nome)}</b>${missione ? '<small>Kit finito. Mettilo in vetrina, pilota.</small>' : ''}<i class="ff-bar"></i></div>`;
+  document.body.append(d); d.onclick = () => d.remove(); setTimeout(() => d.remove(), missione ? 3600 : 2300);
 }
 
 // Colori del kit per il panel lining: prima quelli scelti da te, poi i "Colori principali" scritti nella scheda,
@@ -734,13 +743,6 @@ function prossimoPasso(k) {
   const p = passi(k, metodo).find(x => !fatti.has(x.id));
   return p ? { ...p, faseNome: FASI.find(f => f.id === p.fase)?.nome } : null;
 }
-// Il disegno della Home secondo le impostazioni (Gundam a linee, il tuo logo, una tua immagine o niente)
-function heroHome() {
-  const H = imp().home, src = H.disegno === 'mio' ? H.sfondo : DISEGNI[H.disegno]?.src;
-  if (!src) return '<div class="home-hero vuoto" aria-hidden="true"></div>';
-  return `<div class="home-hero st-${H.stile} ds-${H.disegno}" aria-hidden="true" style="--hero:url('${esc(src)}')">
-    ${H.stile === 'linee' ? `<img src="${esc(src)}" alt="" decoding="async">` : '<div class="hero-tinta"></div>'}<span class="hero-scan"></span></div>`;
-}
 function viewHome() {
   const H = imp().home;
   const k = H.evidenza ? kitInEvidenza() : null, pr = k && progresso(k), nx = prossimoPasso(k), o = k && ordineDi(k);
@@ -748,7 +750,7 @@ function viewHome() {
   const daComprare = fabbisogno(attivi).filter(x => !x.ok).length;
   const consigli = consigliati(DB, partiDi, DB.consigli || {}).filter(c => !c.stato).length;
   const arrivo = DB.kit.filter(x => x.stato === 'in_arrivo').length + DB.ordini.filter(x => x.stato === 'in_arrivo' && !DB.kit.some(y => y.ordine_id === x.id)).length;
-  const ora = new Date().getHours(), saluto = ora < 6 ? 'Buonanotte' : ora < 13 ? 'Buongiorno' : ora < 18 ? 'Buon pomeriggio' : 'Buonasera';
+  const ora = new Date().getHours(), saluto = ora >= 1 && ora < 5 ? 'Ancora sveglio, pilota?' : ora < 6 ? 'Buonanotte' : ora < 13 ? 'Buongiorno' : ora < 18 ? 'Buon pomeriggio' : 'Buonasera';
   const card = !H.evidenza ? '' : !k ? `<section class="evid brk"><div class="ev-lab">${icoSez('hangar', 14)} KIT IN EVIDENZA</div>
       <p class="lead">Non hai ancora kit nell'hangar. Carica una fattura o aggiungine uno a mano.</p><div class="row"><button class="btn pri" data-fab>＋ Aggiungi</button></div></section>`
     : `<section class="evid brk">
@@ -779,14 +781,62 @@ function openScegliEvidenza() {
     <div class="scegli"><button class="sk brk ${imp().home.evidenza ? '' : 'on'}" data-noevid><span class="sk-img sk-vuoto">${icoSez('home', 26)}</span><span><b>Nessun kit</b><small>Solo il disegno, senza scorciatoie</small></span>${imp().home.evidenza ? '' : '<span class="sk-ok">✓</span>'}</button>${DB.kit.map(k => `<button class="sk brk ${imp().home.evidenza && k.id === cur ? 'on' : ''}" data-evidenza="${esc(k.id)}"><span class="sk-img">${kitImg(k)}</span><span><b>${esc(k.nome)}</b><small>${esc(nomeStato(k) || '')}</small></span>${imp().home.evidenza && k.id === cur ? '<span class="sk-ok">✓</span>' : ''}</button>`).join('')}</div>`);
 }
 
+// ---------- DISEGNO DELLA HOME ----------
+// Quale disegno mostrare: quello scelto, oppure uno diverso a ogni apertura o ogni giorno
+function disegnoAttuale() {
+  const H = imp().home; if (H.disegno === 'nessuno') return null;
+  const scelto = H.galleria.find(g => g.id === H.disegno) || H.galleria[0];
+  if (H.rotazione === 'fisso' || H.galleria.length < 2) return scelto;
+  if (H.rotazione === 'giorno') { const d = Math.floor((Date.now() - new Date().getTimezoneOffset() * 6e4) / 864e5); return H.galleria[d % H.galleria.length]; }
+  let id = sessionStorage.getItem('hero-apertura');
+  if (!H.galleria.some(g => g.id === id)) { id = H.galleria[Math.floor(Math.random() * H.galleria.length)].id; sessionStorage.setItem('hero-apertura', id); }
+  return H.galleria.find(g => g.id === id);
+}
+// L'aureola dietro al disegno: ruota di raggi, un colore o tutti i colori
+function aureolaSvg(a) {
+  const n = a.raggi, w = 360 / n * .3, rad = d => d * Math.PI / 180, pt = (r, d) => `${(r * Math.sin(rad(d))).toFixed(1)},${(-r * Math.cos(rad(d))).toFixed(1)}`;
+  const col = i => a.arcobaleno ? `hsl(${Math.round(i * 360 / n)} 90% 62%)` : a.colore;
+  const raggi = Array.from({ length: n }, (_, i) => { const d = i * 360 / n; return `<polygon points="${pt(60, d - w)} ${pt(98, d)} ${pt(60, d + w)} ${pt(66, d)}" fill="${col(i)}" fill-opacity=".55" stroke="${col(i)}" stroke-width="1"/>`; }).join('');
+  const anello = a.arcobaleno ? 'url(#aurg)' : a.colore;
+  return `<div class="aureola" style="--ay:${a.y}%;--ad:${a.dim}%;--ac:${a.arcobaleno ? '#fff' : a.colore}"><svg viewBox="-110 -110 220 220" aria-hidden="true">
+    ${a.arcobaleno ? '<defs><linearGradient id="aurg" x1="0" x2="1" y1="0" y2="1"><stop offset="0" stop-color="#ff5a5a"/><stop offset=".33" stop-color="#ffd84a"/><stop offset=".66" stop-color="#4ad7ff"/><stop offset="1" stop-color="#b98cff"/></linearGradient></defs>' : ''}
+    <g class="aur-rot">${raggi}</g>
+    <circle r="56" fill="none" stroke="${anello}" stroke-width="3.5"/><circle r="48" fill="none" stroke="${anello}" stroke-width="1" stroke-opacity=".7"/>
+    <circle r="104" fill="none" stroke="${anello}" stroke-width=".8" stroke-opacity=".5" stroke-dasharray="2 6" class="aur-rot2"/></svg></div>`;
+}
+function heroHtml(g, stile, extra = '') {
+  if (!g) return '<div class="home-hero vuoto" aria-hidden="true"></div>';
+  return `<div class="home-hero st-${stile} en-${g.entrata} ef-${g.effetto} ${g.base ? 'ds-' + g.id : ''} ${extra}" data-hero="${esc(g.id)}" style="--hero:url('${esc(g.url)}');--sc:${g.scala};--dy:${g.y}%;--luce:${g.luce};--sx:${g.specchia ? -1 : 1}">
+    ${g.aureola.on ? aureolaSvg(g.aureola) : ''}
+    <div class="hero-pos"><div class="hero-ent"><div class="hero-eff">${stile === 'linee' ? `<img src="${esc(g.url)}" alt="" decoding="async">` : '<div class="hero-tinta"></div>'}</div></div></div>
+    <span class="hero-scan"></span><span class="hero-flash"></span></div>`;
+}
+let HERO_ANIM = false;
+const heroHome = () => heroHtml(disegnoAttuale(), imp().home.stile, HERO_ANIM ? 'gioca' : '');
+// Suoni sincronizzati con l'animazione d'entrata (impatto della manata, atterraggio della discesa)
+function suoniHero(root = document) {
+  const h = $('.home-hero[data-hero]', root); if (!h || FERMO()) return;
+  if (h.classList.contains('en-manata')) setTimeout(() => suona('impatto'), 1150);
+  if (h.classList.contains('en-discesa')) suona('discesa');
+}
+function rigiocaHero(h) { if (!h) return; h.classList.remove('gioca'); void h.offsetWidth; h.classList.add('gioca'); suoniHero(h.parentElement); }
+
 // ---------- IMPOSTAZIONI ----------
 let IMP_SALVO = null;
 function salvaImp(patch) {
-  const att = imp(), n = { ...att, ...patch, home: { ...att.home, ...(patch.home || {}) } };
-  applicaImp(n);
-  clearTimeout(IMP_SALVO); IMP_SALVO = setTimeout(async () => { IMP_SALVO = null; try { await api('impostazioni', { method: 'PUT', body: n }); DB.impostazioni = n; } catch (e) { toast(e.message); } }, 450);
+  const att = imp(), n = { ...att, ...patch, eventi: { ...att.eventi, ...(patch.eventi || {}) }, home: { ...att.home, ...(patch.home || {}) } };
+  applicaImp(n); aggiornaAccount();
+  clearTimeout(IMP_SALVO); IMP_SALVO = setTimeout(async () => { IMP_SALVO = null; try { await api('impostazioni', { method: 'PUT', body: imp() }); DB.impostazioni = imp(); } catch (e) { toast(e.message); } }, 450);
 }
-const opz = (nome, val, lista, render) => `<div class="opz" role="radiogroup">${Object.entries(lista).map(([id, o]) => `<button class="op ${val === id ? 'on' : ''}" role="radio" aria-checked="${val === id}" data-imp="${nome}" data-v="${id}">${render(id, o)}</button>`).join('')}</div>`;
+const salvaDisegno = (id, campi) => salvaImp({ home: { galleria: imp().home.galleria.map(g => g.id === id ? { ...g, ...campi, aureola: { ...g.aureola, ...(campi.aureola || {}) } } : g) } });
+// L'immagine del pulsante Account in alto (es. lo stemma che carichi tu)
+function aggiornaAccount() {
+  const a = $('.top .acc'); if (!a) return; const url = imp().account;
+  const ha = a.querySelector('img');
+  if (url && (!ha || ha.getAttribute('src') !== url)) { a.innerHTML = `<img src="${esc(url)}" alt="">`; a.classList.add('img'); }
+  if (!url && ha) { a.classList.remove('img'); a.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.5" r="4"/><path d="M4.5 20.5 C5.5 16.5 8.5 14.5 12 14.5 C15.5 14.5 18.5 16.5 19.5 20.5"/></svg>'; }
+}
+const opz = (nome, val, lista, render) => `<div class="opz" role="radiogroup">${Object.entries(lista).filter(([id, o]) => !o.segreto || imp().segreti.includes(id) || val === id).map(([id, o]) => `<button class="op ${val === id ? 'on' : ''} ${o.segreto ? 'segreto' : ''}" role="radio" aria-checked="${val === id}" data-imp="${nome}" data-v="${id}">${render(id, o)}</button>`).join('')}</div>`;
 const interruttore = (nome, on, testo, sotto = '') => `<button class="swi ${on ? 'on' : ''}" role="switch" aria-checked="${on}" data-impsw="${nome}"><span class="swi-t"><b>${testo}</b>${sotto ? `<small>${sotto}</small>` : ''}</span><i></i></button>`;
 function viewImpostazioni() {
   const I = imp(), H = I.home;
@@ -801,29 +851,87 @@ function viewImpostazioni() {
     ${opz('carattere', I.carattere, CARATTERI, (id, c) => `<span class="font-es" style="font-family:${c.tit}, sans-serif">Barbatos</span><span class="font-cp" style="font-family:${c.font}, sans-serif">${c.nome} · ${c.desc}</span>`)}
     <h3>Grandezza del testo</h3>${opz('testo', I.testo, TESTI, (id, t) => `<b style="font-size:${13 * t.z}px">Aa</b><small>${t.nome}</small>`)}
   </section>
-  <section class="impsez brk"><h2>Home</h2>
-    <h3>Disegno di sfondo</h3>
-    ${opz('home.disegno', H.disegno, DISEGNI, (id, d) => `<span class="dis-pv">${id === 'mio' ? (H.sfondo ? `<img src="${esc(H.sfondo)}" alt="">` : '<span>＋</span>') : d.src ? `<img src="${d.src}" alt="">` : '<span>—</span>'}</span><b>${d.nome}</b>`)}
-    <div class="row"><label class="btn small">🖼 ${H.sfondo ? 'Cambia la tua immagine' : 'Carica una tua immagine'}<input type="file" accept="image/*" hidden data-heroimg></label>
-      <span class="muted small">La trasformo in un disegno a linee, come quello del Gundam.</span></div>
-    <h3>Stile del disegno</h3>${opz('home.stile', H.stile, STILI, (id, st) => `<span class="sti-pv st-${id}" style="--hero:url('${esc(H.disegno === 'mio' && H.sfondo ? H.sfondo : '/img/hero-linee.webp')}')"><i></i></span><b>${st.nome}</b>`)}
+  <section class="impsez brk" id="imp-home"><h2>Home</h2>
+    <h3>Galleria dei disegni</h3>
+    <p class="muted small">Carica le immagini dei Gundam che ti piacciono (dal telefono o dal PC): le trasformo in disegni a linee. Tocca ✎ per animazione, aureola, posizione e grandezza.</p>
+    <div class="gal">${H.galleria.map(g => `<div class="galit ${H.disegno === g.id ? 'on' : ''}"><button class="galsel" data-imp="home.disegno" data-v="${esc(g.id)}"><span class="dis-pv">${g.aureola.on ? '<i class="gal-aur"></i>' : ''}<img src="${esc(g.url)}" alt="" loading="lazy"></span><b>${esc(g.nome)}</b><small>${esc(ENTRATE[g.entrata].nome)}${g.aureola.on ? ' · aureola' : ''}</small></button><button class="galmod" data-galmod="${esc(g.id)}" aria-label="Modifica ${esc(g.nome)}">✎</button></div>`).join('')}
+      <div class="galit ${H.disegno === 'nessuno' ? 'on' : ''}"><button class="galsel" data-imp="home.disegno" data-v="nessuno"><span class="dis-pv"><span>—</span></span><b>Nessun disegno</b><small>Solo lo sfondo</small></button></div>
+      <label class="galit galadd"><span class="dis-pv"><span>＋</span></span><b>Aggiungi immagini</b><small>Anche più di una</small><input type="file" accept="image/*" multiple hidden data-heroimg></label></div>
+    <h3>Quale mostrare</h3>${opz('home.rotazione', H.rotazione, ROTAZIONI, (id, r) => `<b>${r.nome}</b>`)}
+    <h3>Stile delle linee</h3>${opz('home.stile', H.stile, STILI, (id, st) => `<span class="sti-pv st-${id}" style="--hero:url('${esc((H.galleria.find(g => g.id === H.disegno) || H.galleria[0]).url)}')"><i></i></span><b>${st.nome}</b>`)}
     <h3>Cosa mostrare</h3>
     <div class="swis">${interruttore('home.evidenza', H.evidenza, 'Kit in evidenza', 'La scheda con "Riprendi da qui"')}
     ${interruttore('home.numeri', H.numeri, 'Numeri rapidi', 'In arrivo, da comprare, consigliati')}
     ${interruttore('home.saluto', H.saluto, 'Saluto', 'Buongiorno / Buonasera in alto')}</div>
   </section>
+  <section class="impsez brk"><h2>Avvio dell'app</h2>${opz('avvio', I.avvio, AVVII, (id, a) => `<b>${a.nome}</b><small>${a.desc}</small>`)}
+    <p class="muted small">Telefoni e browser non lasciano partire suoni finché non tocchi lo schermo: per sentire il reattore all'avvio scegli "Tocca per accendere".</p></section>
   <section class="impsez brk"><h2>Animazioni</h2>${opz('animazioni', I.animazioni, ANIMAZIONI, (id, a) => `<b>${a.nome}</b><small>${a.desc}</small>`)}</section>
-  <section class="impsez brk"><h2>Suoni</h2>
-    <div class="swis">${interruttore('suoni', I.suoni, 'Suoni della plancia', 'Bip, conferme e il "fase completata", tutti originali')}</div>
-    <label class="vol ${I.suoni ? '' : 'off'}">${icoSez('suono', 20)}<input type="range" min="0" max="1" step="0.05" value="${I.volume}" data-volume aria-label="Volume"><span>${Math.round(I.volume * 100)}%</span></label>
-    <div class="row">${[['tap', 'Tocco'], ['conferma', 'Step fatto'], ['fase', 'Fase completata'], ['avvio', 'Avvio']].map(([id, n]) => `<button class="btn small" data-prova="${id}">▶ ${n}</button>`).join('')}</div>
+  <section class="impsez brk" id="imp-suoni"><h2>Suoni</h2>
+    <div class="swis">${interruttore('suoni', I.suoni, 'Suoni', 'Tutti originali, creati dall\'app')}</div>
+    <label class="vol ${I.suoni ? '' : 'off'}">${icoSez('suono', 20)}<input type="range" min="0" max="1.5" step="0.05" value="${I.volume}" data-volume aria-label="Volume"><span>${Math.round(I.volume * 100)}%</span></label>
+    <h3>Set di suoni</h3>${opz('set', I.set, SET_SUONI, (id, s) => `<b>${s.nome}</b><small>${s.desc}</small>`)}
+    <div class="row">${[['tap', 'Tocco'], ['apri', 'Apertura'], ['conferma', 'Step fatto'], ['fase', 'Fase completata'], ['avvio', 'Avvio']].map(([id, n]) => `<button class="btn small" data-prova="${id}">▶ ${n}</button>`).join('')}</div>
+    <h3>Quando suonare</h3><div class="swis">${Object.entries(EVENTO_TXT()).map(([id, t]) => interruttore('eventi.' + id, I.eventi[id], t)).join('')}</div>
+  </section>
+  <section class="impsez brk"><h2>Pulsante Account</h2>
+    <div class="accrow"><span class="acc-pv">${I.account ? `<img src="${esc(I.account)}" alt="">` : icoSez('account', 26)}</span>
+      <div><p class="muted small">Metti un'immagine tua al posto dell'omino in alto a destra, ad esempio lo stemma che preferisci. Va bene un PNG con lo sfondo trasparente.</p>
+      <div class="row"><label class="btn small">🖼 ${I.account ? 'Cambia immagine' : 'Carica immagine'}<input type="file" accept="image/*" hidden data-accimg></label>${I.account ? '<button class="btn small" data-accvia>Togli</button>' : ''}</div></div></div>
   </section>
   <section class="impsez brk"><h2>Account e app</h2><div class="row"><button class="btn small" data-account>Sincronizzazione, installazione e novità</button>
-    <button class="btn small" data-impreset>Torna alle impostazioni di base</button></div></section>`;
+    <button class="btn small" data-impreset>Torna alle impostazioni di base</button></div>
+    ${I.segreti.length ? `<p class="muted small">🔓 Segreti trovati: ${I.segreti.length}</p>` : ''}</section>`;
+}
+const EVENTO_TXT = () => EVENTI_SUONO;
+
+// Modifica di un disegno della galleria: anteprima dal vivo + tutte le regolazioni
+function openDisegno(id) {
+  const g = imp().home.galleria.find(x => x.id === id); if (!g) return;
+  const sl = (campo, nome, min, max, step, v, fmt = x => x) => `<label class="vol">${nome}<input type="range" min="${min}" max="${max}" step="${step}" value="${v}" data-galf="${campo}"><span>${fmt(v)}</span></label>`;
+  const a = g.aureola;
+  openDrawer(`<button class="btn small x" data-close>Chiudi ✕</button><div class="code">HOME · DISEGNO</div>
+    <h1><input class="inl titin" value="${esc(g.nome)}" data-galf="nome" maxlength="40" aria-label="Nome del disegno"></h1>
+    <div class="dis-anteprima" id="disprev">${heroHtml(g, imp().home.stile, 'anteprima gioca')}</div>
+    <div class="row"><button class="btn small" data-galplay>▶ Rivedi l'animazione</button><button class="btn small pri" data-imp="home.disegno" data-v="${esc(g.id)}">Usa nella Home</button></div>
+    <h2>Entrata</h2>${opzG('entrata', g.entrata, ENTRATE)}
+    <h2>Effetto continuo</h2>${opzG('effetto', g.effetto, EFFETTI)}
+    <h2>Aureola dietro</h2>
+    <div class="swis"><button class="swi ${a.on ? 'on' : ''}" role="switch" aria-checked="${a.on}" data-galsw="aureola.on"><span class="swi-t"><b>Mostra l'aureola</b><small>Una ruota di luce che gira dietro al disegno</small></span><i></i></button>
+      <button class="swi ${a.arcobaleno ? 'on' : ''}" role="switch" aria-checked="${a.arcobaleno}" data-galsw="aureola.arcobaleno"><span class="swi-t"><b>Tutti i colori</b><small>Ogni raggio di un colore diverso</small></span><i></i></button></div>
+    <div class="row colrow"><label class="colpick">Colore <input type="color" value="${a.colore}" data-galf="aureola.colore"></label>${['#e6dc2a', '#ff6464', '#7aa7ff', '#5fd6a0', '#ff9d52', '#b99dff', '#f4f4f2'].map(c => `<button class="colsw" style="--c:${c}" data-galcol="${c}" aria-label="Colore ${c}"></button>`).join('')}</div>
+    ${sl('aureola.dim', 'Grandezza', 40, 180, 5, a.dim, v => v + '%')}${sl('aureola.y', 'Altezza', 0, 80, 1, a.y, v => v + '%')}${sl('aureola.raggi', 'Raggi', 6, 32, 1, a.raggi)}
+    <h2>Posizione e aspetto</h2>
+    ${sl('scala', 'Grandezza', .4, 1.6, .05, g.scala, v => Math.round(v * 100) + '%')}${sl('y', 'Su / giù', -40, 40, 1, g.y, v => v + '%')}${sl('luce', 'Luminosità', .1, 1, .05, g.luce, v => Math.round(v * 100) + '%')}
+    <div class="swis"><button class="swi ${g.specchia ? 'on' : ''}" role="switch" aria-checked="${g.specchia}" data-galsw="specchia"><span class="swi-t"><b>Specchia</b><small>Guarda dall'altra parte</small></span><i></i></button></div>
+    ${g.base ? '' : `<div class="row" style="margin-top:18px"><button class="btn small danger" data-galdel="${esc(g.id)}">Elimina dalla galleria</button></div>`}`);
+  $('.sheet').dataset.disegno = id;
+  suoniHero($('#disprev'));
+}
+const opzG = (campo, val, lista) => `<div class="opz">${Object.entries(lista).map(([id, o]) => `<button class="op ${val === id ? 'on' : ''}" data-galopz="${campo}" data-v="${id}"><b>${o.nome}</b>${o.desc ? `<small>${o.desc}</small>` : ''}</button>`).join('')}</div>`;
+// aggiorna solo l'anteprima del disegno aperto (senza ridisegnare la scheda e senza perdere il punto)
+function aggiornaAnteprima(rigioca = false) {
+  const sh = $('.sheet'), id = sh?.dataset.disegno, g = imp().home.galleria.find(x => x.id === id); if (!g) return;
+  $('#disprev').innerHTML = heroHtml(g, imp().home.stile, 'anteprima' + (rigioca ? ' gioca' : ' fermo'));
+  if (rigioca) suoniHero($('#disprev'));
 }
 
+// un campo del disegno aperto (nome, colore, cursori): mentre trascini aggiorno l'anteprima, quando lasci salvo
+function campoDisegno(el, fine) {
+  const id = $('.sheet')?.dataset.disegno; if (!id) return;
+  const [a, b] = el.dataset.galf.split('.'), num = el.type === 'range', v = num ? +el.value : el.value;
+  if (num) { const sp = el.nextElementSibling; if (sp) sp.textContent = a === 'scala' || a === 'luce' ? Math.round(v * 100) + '%' : b === 'raggi' ? v : v + '%'; }
+  if (a === 'nome' && !fine) return;
+  const campi = b ? { [a]: { [b]: v, ...(b === 'colore' ? { on: true, arcobaleno: false } : {}) } } : { [a]: v };
+  if (fine) { salvaDisegno(id, campi); rinfrescaSotto(); if (b === 'colore') $$('[data-galsw^="aureola."]').forEach(x => { const on = x.dataset.galsw === 'aureola.on'; x.classList.toggle('on', on); x.setAttribute('aria-checked', on); }); }
+  else applicaImp({ ...imp(), home: { ...imp().home, galleria: imp().home.galleria.map(g => g.id === id ? { ...g, ...campi, aureola: { ...g.aureola, ...(campi.aureola || {}) } } : g) } });
+  aggiornaAnteprima();
+}
+// ridisegna la pagina sotto la scheda (galleria o Home) senza perdere il punto
+function rinfrescaSotto() { clearTimeout(rinfrescaSotto.t); rinfrescaSotto.t = setTimeout(() => { const y = scrollY; render(false); scrollTo(0, y); }, 250); }
+
 // Trasforma una foto in un disegno a linee bianche su trasparente (come lo sfondo del Gundam)
-async function lineeDaImmagine(file, soglia = .5) {
+async function lineeDaImmagine(file, soglia = .5, spessore = 1) {
   const img = await createImageBitmap(file);
   const sc = Math.min(1, 1100 / Math.max(img.width, img.height));
   const w = Math.round(img.width * sc), h = Math.round(img.height * sc);
@@ -841,30 +949,64 @@ async function lineeDaImmagine(file, soglia = .5) {
   // soglia sulla distribuzione dei bordi: più "dettaglio" = più linee
   const campione = Array.from(M.filter((_, i) => i % 7 === 0)).sort((a, b) => a - b);
   const t = campione[Math.floor(campione.length * (.97 - soglia * .14))] || max * .2;
+  let A = new Uint8ClampedArray(w * h);
+  for (let i = 0; i < w * h; i++) { const v = M[i] < t ? 0 : Math.min(1, (M[i] - t) / (t * 1.2 + 1)); A[i] = Math.round(255 * Math.pow(v, .7)); }
+  // spessore: allargo le linee prendendo il massimo dei vicini (una passata per ogni livello)
+  for (let k = 1; k < spessore; k++) {
+    const B = new Uint8ClampedArray(A);
+    for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) { const i = y * w + x; B[i] = Math.max(A[i], A[i - 1], A[i + 1], A[i - w], A[i + w], (A[i - w - 1] + A[i + w + 1] + A[i - w + 1] + A[i + w - 1]) >> 2); }
+    A = B;
+  }
   const out = g.createImageData(w, h);
-  for (let i = 0; i < w * h; i++) { const v = M[i] < t ? 0 : Math.min(1, (M[i] - t) / (t * 1.2 + 1)); const a = Math.round(255 * Math.pow(v, .7)); out.data[i * 4] = out.data[i * 4 + 1] = out.data[i * 4 + 2] = 240; out.data[i * 4 + 3] = a; }
+  for (let i = 0; i < w * h; i++) { out.data[i * 4] = out.data[i * 4 + 1] = out.data[i * 4 + 2] = 240; out.data[i * 4 + 3] = A[i]; }
   g.putImageData(out, 0, 0);
   return c;
 }
-async function openHeroImg(file) {
-  if (!file) return;
-  let soglia = .5, tela = null;
-  openDrawer(`<button class="btn small x" data-close>Chiudi ✕</button><div class="code">HOME</div><h1><b>Il tuo disegno</b></h1>
-    <p class="sub">Trasformo l'immagine in linee bianche. Muovi il cursore per avere più o meno dettagli.</p>
-    <div class="heropv" id="heropv"><span class="muted">Elaboro…</span></div>
-    <label class="vol">Dettaglio<input type="range" min="0" max="1" step="0.05" value="${soglia}" id="herosoglia"></label>
-    <div class="row"><button class="btn pri" id="herousa" disabled>Usa come sfondo della Home</button></div>`);
-  const disegna = async () => { tela = await lineeDaImmagine(file, soglia); const pv = $('#heropv'); if (!pv) return; pv.innerHTML = ''; pv.append(tela); $('#herousa').disabled = false; };
-  try { await disegna(); } catch { $('#heropv').innerHTML = '<span class="muted">Non riesco a leggere questa immagine. Prova con un JPG o PNG.</span>'; return; }
-  let t; $('#herosoglia').oninput = e => { soglia = +e.target.value; clearTimeout(t); t = setTimeout(disegna, 120); };
-  $('#herousa').onclick = async () => {
-    $('#herousa').disabled = true; toast('Salvo il disegno…');
-    try {
-      const dataUrl = tela.toDataURL('image/webp', .9);
-      const r = await api('impostazioni/sfondo', { method: 'POST', body: { dataUrl } });
-      applicaImp(r); await reload(); closeDrawer(); suona('conferma'); toast('Nuovo sfondo della Home'); location.hash = '#/home';
-    } catch (e) { suona('errore'); toast(e.message); $('#herousa').disabled = false; }
+const nomeDaFile = f => { const n = String(f.name || '').replace(/\.[a-z0-9]+$/i, '').replace(/[_-]+/g, ' ').trim();
+  return !n || /^(img|image|immagine|screenshot|pxl|dsc|photo|foto|whatsapp|download|\d)|^[0-9a-f]{8}\b/i.test(n) ? 'Disegno ' + (imp().home.galleria.length - 1) : n.slice(0, 40); };
+// Una o più immagini: per ognuna scegli dettaglio, spessore e nome, poi finisce nella galleria
+async function openHeroImg(files) {
+  const coda = [...files].filter(f => f && /^image\//.test(f.type || 'image/')); if (!coda.length) return;
+  let i = 0, aggiunti = 0;
+  const prossima = async () => {
+    if (i >= coda.length) { closeDrawer(); if (aggiunti) { suona('conferma'); toast(aggiunti > 1 ? `${aggiunti} disegni aggiunti alla galleria` : 'Disegno aggiunto alla galleria'); } render(); return; }
+    const file = coda[i]; let soglia = .5, spessore = 2, tela = null;
+    openDrawer(`<button class="btn small x" data-close>Chiudi ✕</button><div class="code">NUOVO DISEGNO${coda.length > 1 ? ` · ${i + 1}/${coda.length}` : ''}</div><h1><b>Il tuo disegno</b></h1>
+      <p class="sub">Trasformo l'immagine in linee. Più "dettaglio" = più linee; più "spessore" = linee più marcate.</p>
+      <div class="heropv" id="heropv"><span class="muted">Elaboro…</span></div>
+      <label class="vol">Dettaglio<input type="range" min="0" max="1" step="0.05" value="${soglia}" id="herosoglia"></label>
+      <label class="vol">Spessore<input type="range" min="1" max="4" step="1" value="${spessore}" id="herospess"></label>
+      <div class="form"><label class="w">Nome<input id="heronome" value="${esc(nomeDaFile(file))}" maxlength="40"></label></div>
+      <div class="row"><button class="btn pri" id="herousa" disabled>Aggiungi alla galleria</button>${coda.length > 1 ? '<button class="btn" id="herosalta">Salta questa</button>' : ''}</div>`);
+    const disegna = async () => { tela = await lineeDaImmagine(file, soglia, spessore); const pv = $('#heropv'); if (!pv) return; pv.innerHTML = ''; pv.append(tela); $('#herousa').disabled = false; };
+    try { await disegna(); } catch { $('#heropv').innerHTML = '<span class="muted">Non riesco a leggere questa immagine. Prova con un JPG o PNG.</span>'; }
+    let t; const ridisegna = () => { clearTimeout(t); t = setTimeout(disegna, 120); };
+    $('#herosoglia').oninput = e => { soglia = +e.target.value; ridisegna(); };
+    $('#herospess').oninput = e => { spessore = +e.target.value; ridisegna(); };
+    if ($('#herosalta')) $('#herosalta').onclick = () => { i++; prossima(); };
+    $('#herousa').onclick = async () => {
+      if (!tela) return; $('#herousa').disabled = true; toast('Salvo il disegno…');
+      try {
+        const { url } = await api('impostazioni/immagine', { method: 'POST', body: { dataUrl: tela.toDataURL('image/webp', .9), tipo: 'home' } });
+        const id = 'mio' + Date.now().toString(36), nome = $('#heronome').value.trim() || nomeDaFile(file);
+        salvaImp({ home: { galleria: [...imp().home.galleria, { id, nome, url }], disegno: id } });
+        aggiunti++; i++; prossima();
+      } catch (e) { suona('errore'); toast(e.message); $('#herousa').disabled = false; }
+    };
   };
+  prossima();
+}
+// Immagine del pulsante Account: ritaglio quadrato al centro, 192 px, PNG (tiene la trasparenza)
+async function caricaAccount(file) {
+  if (!file) return;
+  try {
+    const img = await createImageBitmap(file), lato = Math.min(img.width, img.height), N = 192;
+    const c = Object.assign(document.createElement('canvas'), { width: N, height: N }), g = c.getContext('2d');
+    g.imageSmoothingQuality = 'high'; g.drawImage(img, (img.width - lato) / 2, (img.height - lato) / 2, lato, lato, 0, 0, N, N);
+    toast('Salvo l\'immagine…');
+    const { url } = await api('impostazioni/immagine', { method: 'POST', body: { dataUrl: c.toDataURL('image/png'), tipo: 'account' } });
+    salvaImp({ account: url }); suona('conferma'); toast('Pulsante Account aggiornato'); render();
+  } catch (e) { suona('errore'); toast(e.message || 'Non riesco a leggere questa immagine'); }
 }
 
 // ---------- ACQUISTI CONSIGLIATI ----------
@@ -938,11 +1080,19 @@ function intenti(testo, k) {
   }
   return out;
 }
+// Easter egg: qualche parola magica nella chat
+const SEGRETE = [
+  { re: /^barbatos[!?. ]*$/i, t: '<b>…il reattore si accende.</b> Barbatos è pronto. Ora però torna al tuo kit: il panel lining non si fa da solo, pilota. 🔴' },
+  { re: /^tekkadan[!?. ]*$/i, t: '<b>Non fermarti mai.</b> Un passo alla volta, uno step alla volta: arriviamo fino in fondo. (Psst: tocca 7 volte il logo in alto.)' },
+  { re: /^(god gundam|shining finger|burning finger)[!?. ]*$/i, t: '<b>La mia mano brucia di rosso!</b> Per l\'aureola del God Gundam: Impostazioni → Home → ✎ su un disegno → "Aureola dietro" e accendi "Tutti i colori".' },
+];
 function chiedi(testo) {
   const k = DB.kit.find(x => x.id === CHAT.kit) || null; if (!testo.trim()) return;
   suona('tap');
   const metodo = k ? k.guida?.metodo || consiglia(k)?.metodo : null;
   CHAT.msg.push({ io: true, t: esc(testo.trim()) });
+  const segreta = SEGRETE.find(x => x.re.test(testo.trim()));
+  if (segreta) { CHAT.msg.push({ t: segreta.t }); suona('ruggito'); return disegnaChat(); }
   const calcolate = intenti(testo, k);
   calcolate.forEach(t => CHAT.msg.push({ t }));
   // domande lunghe: una risposta per ogni parte, senza ripetere la stessa
@@ -1064,7 +1214,13 @@ async function salvaOfferte(d, offerte) { await api('desideri/' + d.id, { method
 const spedizioneNota = negozio => { for (const d of DB.desideri || []) for (const o of d.offerte || []) if (o.negozio === negozio && o.spedizione != null && o.spedizione !== '') return o.spedizione; return null; };
 
 // ---------- Navigazione e animazioni ----------
-function openDrawer(html) { const d = $('#drawer'); if (d.hidden) suona('apri'); d.innerHTML = `<div class="sheet">${html}</div>`; d.hidden = false; }
+// RESTA_QUI: ridisegno la scheda già aperta senza animazione e senza tornare in cima
+let RESTA_QUI = false;
+function openDrawer(html) {
+  const d = $('#drawer'), sh = $('.sheet', d);
+  if (RESTA_QUI && !d.hidden && sh) { RESTA_QUI = false; const y = sh.scrollTop; sh.innerHTML = html; delete sh.dataset.disegno; sh.scrollTop = y; return; }
+  RESTA_QUI = false; if (d.hidden) suona('apri'); d.innerHTML = `<div class="sheet">${html}</div>`; d.hidden = false;
+}
 function closeDrawer() { if (!$('#drawer').hidden) suona('chiudi'); $('#drawer').hidden = true; if (/^#\/hangar\/./.test(location.hash)) history.replaceState(null, '', '#/hangar'); if (location.hash === '#/account') history.replaceState(null, '', '#/home'); }
 
 function countUp() {
@@ -1084,7 +1240,9 @@ function render(anim = true) {
   const views = { home: viewHome, account: viewHome, impostazioni: viewImpostazioni, consigliati: viewConsigliati, desideri: viewDesideri, hangar: viewHangar, spesa: viewSpesa, ordini: viewOrdini, materiali: viewMateriali, spese: viewSpese, guida: () => parts[1] ? viewGuida(decodeURIComponent(parts[1])) : viewGuidaIndice() };
   const openOrders = $$('details.order[open]').map(d => d.dataset.oid);
   const app = $('#app');
+  HERO_ANIM = anim && !FERMO();
   app.innerHTML = (views[v] || viewHome)();
+  if (HERO_ANIM) suoniHero(app);
   document.body.dataset.vista = views[v] ? v : 'home';
   app.classList.toggle('enter', anim && !FERMO());
   if (anim && !FERMO()) { void app.offsetWidth; countUp(); }
@@ -1100,6 +1258,21 @@ function render(anim = true) {
   }
 }
 
+// Easter egg: 3 tocchi sul disegno della Home lo rianimano con un ruggito; 7 tocchi sul logo sbloccano la modalità Tekkadan
+const TOCCHI = { hero: [], logo: [] };
+const contaTocchi = (chi, quanti, entro) => { const n = performance.now(), l = TOCCHI[chi] = [...TOCCHI[chi].filter(t => n - t < entro), n]; if (l.length >= quanti) { TOCCHI[chi] = []; return true; } return false; };
+document.addEventListener('click', e => {
+  const h = e.target.closest('#app .home-hero[data-hero]');
+  if (h && contaTocchi('hero', 3, 1200)) { suona('ruggito'); h.classList.remove('fermo'); rigiocaHero(h); return; }
+  if (e.target.closest('.top .brand') && contaTocchi('logo', 7, 3500)) {
+    const s = imp().segreti, nuovi = ['tekkadan', 'reattore'].filter(x => !s.includes(x));
+    suona('ruggito');
+    if (!nuovi.length) return toast('Modalità Tekkadan già attiva. Non fermarti mai, pilota.', true);
+    salvaImp({ segreti: [...s, ...nuovi], accento: 'tekkadan' });
+    if (!FERMO()) { const fx = document.createElement('div'); fx.className = 'tkfx'; document.body.append(fx); setTimeout(() => fx.remove(), 1700); }
+    toast('MODALITÀ TEKKADAN · sbloccati il colore "Ferro e sangue" e i suoni "Reattore" (in Impostazioni)', true);
+  }
+});
 // Un "tic" a ogni tocco su pulsanti e link (se l'azione non ha già un suono suo)
 document.addEventListener('click', e => {
   if (!e.target.closest('button, a, summary, .op, label.btn')) return;
@@ -1107,7 +1280,7 @@ document.addEventListener('click', e => {
 }, true);
 document.addEventListener('click', async e => {
   if (e.target.id === 'drawer') return closeDrawer();
-  const t = e.target.closest('[data-salta],[data-noevid],[data-imp],[data-impsw],[data-prova],[data-impreset],[data-consdes],[data-consst],[data-chatcat],[data-cpk],[data-cpksalva],[data-cpkauto],[data-hkf],[data-hkapri],[data-hkreset],[data-scegliev],[data-evidenza],[data-chiedikit],[data-chiedi],[data-destab],[data-desapri],[data-desnuovo],[data-desmod],[data-desdel],[data-desaggiorna],[data-offdel],[data-cercafoto],[data-inquadra],[data-account],[data-fab],[data-syncora],[data-qta],[data-editprod],[data-addlista],[data-installa],[data-esci],[data-esporta],[data-spesakit],[data-comprato],[data-ricomprato],[data-delvoce],[data-telefono],[data-addprod],[data-kit],[data-add],[data-close],[data-liv],[data-consegnato],[data-inarrivo],[data-tab],[data-metodo],[data-passo],[data-stop]');
+  const t = e.target.closest('[data-galmod],[data-galplay],[data-galopz],[data-galsw],[data-galcol],[data-galdel],[data-accvia],[data-salta],[data-noevid],[data-imp],[data-impsw],[data-prova],[data-impreset],[data-consdes],[data-consst],[data-chatcat],[data-cpk],[data-cpksalva],[data-cpkauto],[data-hkf],[data-hkapri],[data-hkreset],[data-scegliev],[data-evidenza],[data-chiedikit],[data-chiedi],[data-destab],[data-desapri],[data-desnuovo],[data-desmod],[data-desdel],[data-desaggiorna],[data-offdel],[data-cercafoto],[data-inquadra],[data-account],[data-fab],[data-syncora],[data-qta],[data-editprod],[data-addlista],[data-installa],[data-esci],[data-esporta],[data-spesakit],[data-comprato],[data-ricomprato],[data-delvoce],[data-telefono],[data-addprod],[data-kit],[data-add],[data-close],[data-liv],[data-consegnato],[data-inarrivo],[data-tab],[data-metodo],[data-passo],[data-stop]');
   if (!t) return;
   if ('stop' in t.dataset) return; // link dentro una card
   try {
@@ -1120,14 +1293,14 @@ document.addEventListener('click', async e => {
       const i = g.salta.indexOf(t.dataset.salta); i >= 0 ? g.salta.splice(i, 1) : g.salta.push(t.dataset.salta);
       suona(i >= 0 ? 'conferma' : 'annulla');
       const y = scrollY, nelDrawer = !$('#drawer').hidden && t.closest('#drawer'); await salvaGuida(k, g, true); render(false); scrollTo(0, y);
-      if (nelDrawer) openKit(k.id);
+      if (nelDrawer) { RESTA_QUI = true; openKit(k.id); }
       return toast(i >= 0 ? `${FASI_OPZIONALI.find(f => f.id === t.dataset.salta).nome}: la farò` : `${FASI_OPZIONALI.find(f => f.id === t.dataset.salta).nome}: saltata su questo kit`);
     }
     if ('noevid' in t.dataset) { salvaImp({ home: { evidenza: false } }); closeDrawer(); render(false); return toast('Home senza kit in evidenza'); }
     if (t.dataset.imp) {
       const [a, b] = t.dataset.imp.split('.'); suona('tap');
       salvaImp(b ? { [a]: { [b]: t.dataset.v } } : { [a]: t.dataset.v });
-      if (t.dataset.imp === 'home.disegno' && t.dataset.v === 'mio' && !imp().home.sfondo) { $('[data-heroimg]')?.click(); }
+      if (t.closest('#drawer')) { $$('[data-imp="home.disegno"]', $('#drawer')).forEach(b => b.classList.toggle('on', b.dataset.v === imp().home.disegno)); if (t.closest('.sheet')?.dataset.disegno) toast('Ora è nella Home'); }
       const y = scrollY; render(false); scrollTo(0, y); return;
     }
     if (t.dataset.impsw) {
@@ -1135,8 +1308,36 @@ document.addEventListener('click', async e => {
       salvaImp(b ? { [a]: { [b]: v } } : { [a]: v }); if (a === 'suoni' && v) suona('conferma');
       const y = scrollY; render(false); scrollTo(0, y); return;
     }
-    if (t.dataset.prova) { if (!imp().suoni) return toast('Accendi prima i suoni'); return suona(t.dataset.prova); }
-    if ('impreset' in t.dataset) { salvaImp({ tema: 'antracite', accento: 'bianco', carattere: 'tecnico', testo: 'normale', animazioni: 'piene', suoni: true, volume: .6, home: { disegno: 'rx78', stile: 'linee', evidenza: true, numeri: true, saluto: true } }); render(false); return toast('Impostazioni di base'); }
+    if (t.dataset.prova) { if (!imp().suoni) return toast('Accendi prima i suoni'); return suona(t.dataset.prova, true); }
+    // ---- galleria dei disegni della Home ----
+    if (t.dataset.galmod) return openDisegno(t.dataset.galmod);
+    if ('galplay' in t.dataset) { const h = $('#disprev .home-hero'); h?.classList.remove('fermo'); return rigiocaHero(h); }
+    const dis = $('.sheet')?.dataset.disegno;
+    if (t.dataset.galopz && dis) {
+      salvaDisegno(dis, { [t.dataset.galopz]: t.dataset.v });
+      $$(`[data-galopz="${t.dataset.galopz}"]`).forEach(b => b.classList.toggle('on', b === t));
+      aggiornaAnteprima(true); return rinfrescaSotto();
+    }
+    if (t.dataset.galsw && dis) {
+      const g = imp().home.galleria.find(x => x.id === dis), [a, b] = t.dataset.galsw.split('.'), v = !(b ? g[a][b] : g[a]);
+      salvaDisegno(dis, b ? { [a]: { [b]: v } } : { [a]: v });
+      t.classList.toggle('on', v); t.setAttribute('aria-checked', v); suona(v ? 'conferma' : 'annulla');
+      aggiornaAnteprima(a === 'aureola' && v); return rinfrescaSotto();
+    }
+    if (t.dataset.galcol && dis) {
+      salvaDisegno(dis, { aureola: { colore: t.dataset.galcol, on: true, arcobaleno: false } });
+      const c = $('[data-galf="aureola.colore"]'); if (c) c.value = t.dataset.galcol;
+      $$('[data-galsw^="aureola."]').forEach(b => { const on = b.dataset.galsw === 'aureola.on'; b.classList.toggle('on', on); b.setAttribute('aria-checked', on); });
+      aggiornaAnteprima(); return rinfrescaSotto();
+    }
+    if (t.dataset.galdel) {
+      const g = imp().home.galleria.find(x => x.id === t.dataset.galdel); if (!g || g.base) return;
+      if (!confirm(`Eliminare "${g.nome}" dalla galleria?`)) return;
+      const H = imp().home; salvaImp({ home: { galleria: H.galleria.filter(x => x.id !== g.id), disegno: H.disegno === g.id ? 'rx78' : H.disegno } });
+      closeDrawer(); render(false); return toast('Disegno eliminato');
+    }
+    if ('accvia' in t.dataset) { salvaImp({ account: null }); const y = scrollY; render(false); scrollTo(0, y); return toast('Pulsante Account come prima'); }
+    if ('impreset' in t.dataset) { if (!confirm('Tornare alle impostazioni di base? La galleria dei disegni e l\'immagine dell\'Account restano.')) return; salvaImp({ tema: 'antracite', accento: 'bianco', carattere: 'tecnico', testo: 'normale', animazioni: 'piene', suoni: true, volume: .8, set: 'plancia', avvio: 'tocca', eventi: { tocchi: true, aperture: true, conferme: true, fasi: true, avvio: true }, home: { disegno: 'rx78', rotazione: 'fisso', stile: 'linee', evidenza: true, numeri: true, saluto: true } }); render(false); return toast('Impostazioni di base'); }
     if (t.dataset.consst) {
       const st = { ...(DB.consigli || {}) }; if (t.dataset.v) st[t.dataset.consst] = t.dataset.v; else delete st[t.dataset.consst];
       suona(t.dataset.v ? 'conferma' : 'tap');
@@ -1237,7 +1438,9 @@ document.addEventListener('submit', async e => {
   const t = e.target.t.value.trim(); if (t) await salvaLista([...(DB.lista || []), { testo: t, fatto: false }]);
 });
 document.addEventListener('change', async e => {
-  if ('heroimg' in e.target.dataset) { const f = e.target.files[0]; e.target.value = ''; return openHeroImg(f); }
+  if ('heroimg' in e.target.dataset) { const f = [...e.target.files]; e.target.value = ''; return openHeroImg(f); }
+  if ('accimg' in e.target.dataset) { const f = e.target.files[0]; e.target.value = ''; return caricaAccount(f); }
+  if (e.target.dataset.galf) return campoDisegno(e.target, true);
   if ('volume' in e.target.dataset) { salvaImp({ volume: +e.target.value }); suona('tap'); return; }
   if ('archivio' in e.target.dataset) {
     const f = e.target.files[0]; if (!f) return;
@@ -1267,7 +1470,7 @@ document.addEventListener('change', async e => {
   await api('ordini/' + id, { method: 'PATCH', body: { cambio_eur: +cambio.toFixed(4) } }); await reload(); render(false); toast('Cambio aggiornato');
 });
 function aggiornaMateriali() { const l = $('#matlista'); if (l) l.innerHTML = listaMateriali(); else render(false); }
-document.addEventListener('input', e => { if ('volume' in e.target.dataset) { const sp = e.target.nextElementSibling; if (sp) sp.textContent = Math.round(e.target.value * 100) + '%'; return; } if (e.target.id === 'cercakit') { HK.q = e.target.value; aggiornaGriglia(); return; } if (e.target.id === 'cercamat') { CERCA_MAT = e.target.value; $('#matlista').innerHTML = listaMateriali(); } });
+document.addEventListener('input', e => { if (e.target.dataset.galf) return campoDisegno(e.target, false); if ('volume' in e.target.dataset) { const sp = e.target.nextElementSibling; if (sp) sp.textContent = Math.round(e.target.value * 100) + '%'; return; } if (e.target.id === 'cercakit') { HK.q = e.target.value; aggiornaGriglia(); return; } if (e.target.id === 'cercamat') { CERCA_MAT = e.target.value; $('#matlista').innerHTML = listaMateriali(); } });
 document.addEventListener('keydown', e => { if (e.key === 'Escape') closeDrawer(); });
 window.addEventListener('hashchange', () => { $('#drawer').hidden = true; if (!location.hash.startsWith('#/guida/')) TAB = 'metodo'; render(); scrollTo(0, 0); });
 
@@ -1308,12 +1511,18 @@ function avvisoRiavvio() {
 
 // Sequenza di avvio in stile cockpit (una volta per sessione, si salta con un clic)
 function boot() {
-  if (FERMO() || sessionStorage.getItem('boot')) return Promise.resolve();
+  const modo = imp().avvio;
+  if (modo === 'no' || sessionStorage.getItem('boot') || (modo === 'auto' && FERMO())) return Promise.resolve();
   sessionStorage.setItem('boot', '1');
   const b = document.createElement('div'); b.className = 'boot';
   const righe = ['ATELIER SYSTEM v' + APP_VER + ' .... ONLINE', 'COLLEGAMENTO ARCHIVIO ..... OK', 'HANGAR ...................... SCANSIONE', 'GUIDA DI MONTAGGIO ........ PRONTA', 'ALL SYSTEMS NOMINAL'];
   b.innerHTML = `<div class="boot-in"><img src="/logo-grande.svg" alt="Barbatos Atelier" class="boot-logo"><div class="boot-lines">${righe.map((r, i) => `<div style="--d:${.15 + i * .16}s">${r}</div>`).join('')}</div><div class="boot-bar"><i></i></div></div>`;
   document.body.append(b);
+  if (modo === 'tocca') {
+    // il telefono fa partire i suoni solo dopo un tocco: aspetto il tocco e accendo il reattore
+    b.classList.add('tocca'); b.querySelector('.boot-in').insertAdjacentHTML('beforeend', '<div class="boot-tocca">▶ TOCCA PER ACCENDERE</div>');
+    return new Promise(res => { b.onclick = () => { b.onclick = null; suona('avvio'); b.classList.add('acceso'); setTimeout(() => { b.classList.add('out'); setTimeout(() => b.remove(), 500); res(); }, FERMO() ? 0 : 650); }; });
+  }
   return new Promise(res => { const fine = () => { b.classList.add('out'); setTimeout(() => b.remove(), 500); res(); }; const t = setTimeout(fine, 1500); b.onclick = () => { suona('avvio'); clearTimeout(t); fine(); }; });
 }
 
@@ -1326,7 +1535,7 @@ function boot() {
   await boot();
   await caricamento;
   if (!DB) { $('#app').innerHTML = '<div class="empty">Non riesco a parlare con il server. È aperta la finestra nera di avvia.bat?</div>'; return; }
-  render();
+  render(); aggiornaAccount();
   if (!CLOUD) api('versione').then(v => { if (v.versione !== APP_VER) avvisoRiavvio(); }).catch(avvisoRiavvio);
   else { aggiornaSync(statoRete()); window.addEventListener('atelier-sync', e => aggiornaSync(e.detail)); }
   const vista = localStorage.getItem('atelier-ver-vista');

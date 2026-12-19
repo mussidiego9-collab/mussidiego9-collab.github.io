@@ -410,17 +410,16 @@ async function router(url, init) {
       const r = await chiamaFunzione({ cerca: url.searchParams.get('q') || '' });
       return json(200, await r.json());
     }
-    // ---- Disegno della Home fatto da una tua immagine (già trasformata in linee sul dispositivo) ----
-    if (p[0] === 'impostazioni' && p[1] === 'sfondo' && m === 'POST') {
-      if (!navigator.onLine) throw fail(503, 'Per salvare il disegno serve internet.');
+    // ---- Immagini tue: disegni della Home (già trasformati in linee sul dispositivo) e immagine del pulsante Account ----
+    if (p[0] === 'impostazioni' && (p[1] === 'immagine' || p[1] === 'sfondo') && m === 'POST') {
+      if (!navigator.onLine) throw fail(503, 'Per salvare l\'immagine serve internet.');
       const b = await corpo(init);
-      const nome = `${user.id}/home-${Date.now()}.webp`;
+      const tipo = b.tipo === 'account' ? 'account' : 'home', ct = tipo === 'account' ? 'image/png' : 'image/webp';
+      const nome = `${user.id}/${tipo}-${Date.now()}.${tipo === 'account' ? 'png' : 'webp'}`;
       const blob = b.blob || await (await window.__fetchVero(b.dataUrl)).blob();
-      const { error } = await sb.storage.from('foto').upload(nome, blob, { contentType: 'image/webp', cacheControl: '31536000' });
-      if (error) throw fail(502, 'Disegno non salvato: ' + error.message);
-      const url = sb.storage.from('foto').getPublicUrl(nome).data.publicUrl;
-      const att = pulisciImp(doc.impostazioni || {});
-      return json(200, applicaERegistra({ m: 'PUT', p: ['impostazioni'], b: { ...att, home: { ...att.home, disegno: 'mio', sfondo: url } } }));
+      const { error } = await sb.storage.from('foto').upload(nome, blob, { contentType: ct, cacheControl: '31536000' });
+      if (error) throw fail(502, 'Immagine non salvata: ' + error.message);
+      return json(200, { url: sb.storage.from('foto').getPublicUrl(nome).data.publicUrl });
     }
     // ---- Lista desideri: legge prezzo e disponibilità dalla pagina di un negozio ----
     if (p[0] === 'desideri-prezzo' && m === 'POST') {
