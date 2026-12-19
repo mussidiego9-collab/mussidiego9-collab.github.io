@@ -933,3 +933,75 @@ html[data-anim=nessuna] body::after, html[data-anim=nessuna] .top::after { displ
   .fasefx.missione .ff-in { padding: 24px 26px; } .fasefx.missione .ff-in b { font-size: 24px; }
 }
 html[data-anim=ridotte] .hero-eff, html[data-anim=ridotte] .aur-rot, html[data-anim=ridotte] .aur-rot2 { animation: none !important; }
+
+/* ===================== v0.10 · mecha animato, fondali ===================== */
+.hero-svg { color: #ececea; opacity: calc(var(--luce, .8) + .15); }
+.st-accento .hero-svg, .st-ologramma .hero-svg { color: var(--accent); }
+.st-blueprint .hero-svg { color: #9cc4ff; }
+.mecha { width: 100%; height: auto; display: block; overflow: visible; }
+.mecha .mk-pz { fill: var(--bg, #121213); stroke-width: 2.2; }
+.mecha .mk-occhio { fill: #ff3b3b; stroke: #ff3b3b; filter: drop-shadow(0 0 3px #ff3b3b); }
+.mecha .mk-nucleo { fill: currentColor; }
+.mecha g { transform-box: view-box; }
+.mk-braccio { transform-origin: 0 0; transform: translate(140px, 300px) scale(1.05); }
+.mk-corpo { transform-origin: 200px 320px; }
+.mk-scia { opacity: 0; }
+.mk-crepe { opacity: .3; stroke-dasharray: 420; stroke-dashoffset: 0; }
+.home-hero.gioca .mk-braccio { animation: mk-braccio 2.3s cubic-bezier(.3,0,.2,1) both; }
+@keyframes mk-braccio {
+  0% { transform: translate(86px, 150px) scale(.42) rotate(-10deg); opacity: 0; }
+  14% { opacity: 1; transform: translate(86px, 150px) scale(.42) rotate(-10deg); }
+  40% { transform: translate(74px, 128px) scale(.46) rotate(-30deg); }     /* carica il colpo */
+  46% { transform: translate(70px, 122px) scale(.45) rotate(-34deg); }
+  50% { transform: translate(158px, 312px) scale(1.32) rotate(5deg); }      /* manata! */
+  56% { transform: translate(136px, 296px) scale(.98) rotate(-2deg); }
+  64%, 100% { transform: translate(140px, 300px) scale(1.05); opacity: 1; } /* resta fermo */
+}
+.home-hero.gioca .mk-corpo { animation: mk-corpo 2.3s ease both; }
+@keyframes mk-corpo { 0% { opacity: 0; transform: translateY(10px); } 12% { opacity: 1; transform: none; } 42% { transform: translateX(-5px) rotate(-1.8deg); } 50% { transform: translate(6px, 5px) rotate(1.2deg); } 60%, 100% { transform: none; } }
+.home-hero.gioca .mk-scia { animation: mk-scia 2.3s linear both; }
+@keyframes mk-scia { 0%, 46% { opacity: 0; } 49% { opacity: .9; } 58%, 100% { opacity: 0; } }
+.home-hero.gioca .mk-crepe { animation: mk-crepe 2.3s ease-out both; }
+@keyframes mk-crepe { 0%, 49% { stroke-dashoffset: 420; opacity: 0; } 50% { opacity: .9; } 60% { stroke-dashoffset: 0; opacity: .8; } 100% { stroke-dashoffset: 0; opacity: .3; } }
+.home-hero.gioca .mk-occhio { animation: mk-occhi 2.3s steps(1) both; }
+@keyframes mk-occhi { 0%, 44% { fill: currentColor; stroke: currentColor; filter: none; } 45% { fill: #fff; stroke: #fff; filter: drop-shadow(0 0 6px #fff); } 48%, 100% { fill: #ff3b3b; stroke: #ff3b3b; filter: drop-shadow(0 0 4px #ff3b3b); } }
+.home-hero.gioca.ds-manata .hero-flash { animation: lampo .7s 1.13s ease-out both; background: radial-gradient(circle at 36% 68%, color-mix(in srgb, var(--accent) 55%, #fff) 0, color-mix(in srgb, var(--accent) 20%, transparent) 28%, transparent 60%); }
+.home-hero.gioca.ds-manata .hero-pos { animation: scossa .45s 1.14s linear both; }
+.galsel .dis-pv svg { height: 100%; width: auto; color: #ececea; opacity: .8; }
+
+/* Fondali della Home */
+.fondale { position: fixed; inset: 0; z-index: 0; pointer-events: none; opacity: var(--fi, .6); color: var(--accent); -webkit-mask-image: linear-gradient(#000 55%, transparent 100%); mask-image: linear-gradient(#000 55%, transparent 100%); }
+.home > .home-hero { z-index: 1; }
+.fondale::before, .fondale::after { content: ""; position: absolute; inset: 0; }
+.fd-stelle::before { background-image: radial-gradient(1px 1px at 12% 18%, #fff, transparent), radial-gradient(1px 1px at 78% 12%, #fff, transparent), radial-gradient(1.5px 1.5px at 33% 42%, #fff, transparent), radial-gradient(1px 1px at 64% 33%, #fff, transparent), radial-gradient(1px 1px at 88% 58%, #fff, transparent), radial-gradient(1.5px 1.5px at 22% 70%, #fff, transparent), radial-gradient(1px 1px at 48% 82%, #fff, transparent), radial-gradient(1px 1px at 6% 52%, #fff, transparent), radial-gradient(1px 1px at 92% 85%, #fff, transparent), radial-gradient(1px 1px at 55% 8%, #fff, transparent); background-size: 340px 340px; }
+.fd-stelle::after { background-image: radial-gradient(1px 1px at 40% 25%, #fff, transparent), radial-gradient(2px 2px at 70% 70%, color-mix(in srgb, currentColor 70%, #fff), transparent), radial-gradient(1px 1px at 15% 90%, #fff, transparent), radial-gradient(1.5px 1.5px at 85% 35%, #fff, transparent); background-size: 520px 520px; animation: brilla 5s ease-in-out infinite alternate; }
+@keyframes brilla { from { opacity: .25; } to { opacity: 1; } }
+.fd-hangar::before { top: 45%; background-image: linear-gradient(color-mix(in srgb, currentColor 40%, transparent) 1px, transparent 1px), linear-gradient(90deg, color-mix(in srgb, currentColor 40%, transparent) 1px, transparent 1px); background-size: 46px 46px; transform: perspective(300px) rotateX(62deg); transform-origin: 50% 0; animation: hangar 6s linear infinite; }
+.fd-hangar::after { background: radial-gradient(ellipse 60% 30% at 50% 45%, color-mix(in srgb, currentColor 18%, transparent), transparent 70%); }
+@keyframes hangar { to { background-position: 0 46px, 0 0; } }
+.fd-esagoni::before { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='56' height='97' viewBox='0 0 56 97'%3E%3Cpath d='M28 0 L56 16 L56 48 L28 64 L0 48 L0 16 Z M28 64 L28 97' fill='none' stroke='white' stroke-opacity='.22' stroke-width='1'/%3E%3C/svg%3E"); background-size: 56px 97px; }
+.fd-esagoni::after { background: radial-gradient(circle at 50% 30%, color-mix(in srgb, currentColor 22%, transparent), transparent 55%); }
+.fd-particelle::before, .fd-particelle::after { background-image: radial-gradient(2px 2px at 10% 20%, currentColor, transparent), radial-gradient(1.5px 1.5px at 30% 60%, currentColor, transparent), radial-gradient(2.5px 2.5px at 55% 35%, currentColor, transparent), radial-gradient(1.5px 1.5px at 75% 80%, currentColor, transparent), radial-gradient(2px 2px at 90% 15%, currentColor, transparent), radial-gradient(1px 1px at 45% 95%, currentColor, transparent); background-size: 260px 260px; animation: sale 14s linear infinite; filter: drop-shadow(0 0 3px currentColor); }
+.fd-particelle::after { background-size: 410px 410px; animation-duration: 22s; opacity: .6; }
+@keyframes sale { to { background-position: 0 -520px; } }
+.fd-radar::before { background: repeating-radial-gradient(circle at 50% 30%, transparent 0 58px, color-mix(in srgb, currentColor 30%, transparent) 58px 59px), linear-gradient(transparent calc(30% - .5px), color-mix(in srgb, currentColor 20%, transparent) 30%, transparent calc(30% + .5px)), linear-gradient(90deg, transparent calc(50% - .5px), color-mix(in srgb, currentColor 20%, transparent) 50%, transparent calc(50% + .5px)); }
+.fd-radar::after { inset: auto; left: 50%; top: 30%; width: 200vmax; height: 200vmax; margin: -100vmax 0 0 -100vmax; background: conic-gradient(from 0deg, color-mix(in srgb, currentColor 35%, transparent), transparent 40deg, transparent); border-radius: 50%; animation: spin 6s linear infinite; }
+.fd-colonia::before { background: repeating-linear-gradient(90deg, transparent 0 70px, color-mix(in srgb, currentColor 22%, transparent) 70px 71px); -webkit-mask: radial-gradient(ellipse 120% 70% at 50% 110%, transparent 50%, #000 51%); mask: radial-gradient(ellipse 120% 70% at 50% 110%, transparent 50%, #000 51%); transform: perspective(500px) rotateX(-30deg); transform-origin: 50% 0; }
+.fd-colonia::after { background: radial-gradient(ellipse 120% 70% at 50% 110%, transparent 49.5%, color-mix(in srgb, currentColor 45%, transparent) 50%, transparent 51%), radial-gradient(ellipse 140% 80% at 50% 118%, transparent 49.7%, color-mix(in srgb, currentColor 25%, transparent) 50%, transparent 50.5%); }
+.fd-marte { color: #e0262a; }
+.fd-marte::before { background: linear-gradient(180deg, rgba(120,24,18,.55), rgba(190,70,30,.28) 45%, transparent 75%); }
+.fd-marte::after { background-image: radial-gradient(1px 1px at 20% 30%, #ffb38a, transparent), radial-gradient(1px 1px at 60% 50%, #ffb38a, transparent), radial-gradient(1.5px 1.5px at 80% 20%, #ffb38a, transparent), radial-gradient(1px 1px at 40% 70%, #ffb38a, transparent); background-size: 220px 220px; animation: polvere 18s linear infinite; opacity: .7; }
+@keyframes polvere { to { background-position: 440px 60px; } }
+.fd-progetto::before { background-image: linear-gradient(color-mix(in srgb, currentColor 16%, transparent) 1px, transparent 1px), linear-gradient(90deg, color-mix(in srgb, currentColor 16%, transparent) 1px, transparent 1px), linear-gradient(color-mix(in srgb, currentColor 7%, transparent) 1px, transparent 1px), linear-gradient(90deg, color-mix(in srgb, currentColor 7%, transparent) 1px, transparent 1px); background-size: 100px 100px, 100px 100px, 20px 20px, 20px 20px; }
+.fd-progetto::after { background: linear-gradient(90deg, transparent 8%, color-mix(in srgb, currentColor 35%, transparent) 8% calc(8% + 1px), transparent calc(8% + 1px)), linear-gradient(transparent 12%, color-mix(in srgb, currentColor 35%, transparent) 12% calc(12% + 1px), transparent calc(12% + 1px)); }
+.fd-pv { position: relative; width: 100%; height: 64px; border-radius: 6px; overflow: hidden; background: var(--bg); }
+.fd-pv .fondale { position: absolute; -webkit-mask-image: none; mask-image: none; opacity: .8; }
+html[data-anim=ridotte] .fondale::before, html[data-anim=ridotte] .fondale::after { animation: none !important; }
+.pkbar { height: 6px; background: var(--line); border-radius: 3px; overflow: hidden; margin: 18px 0 8px; } .pkbar i { display: block; height: 100%; width: 0; background: var(--accent); transition: width .3s; }
+.home-hero { container-type: inline-size; }
+.aureola { left: var(--ax, 50%); top: calc(var(--ayn, 32) * 1cqw); }
+.aureola.anello { filter: drop-shadow(0 0 12px color-mix(in srgb, var(--ac) 55%, transparent)); mix-blend-mode: screen; }
+#app { position: relative; z-index: 1; }
+.top { z-index: 30; }
+.sheet h1:has(.titin) { display: block; }
+.titin { min-width: 0; font-weight: 600; }

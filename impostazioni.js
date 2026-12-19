@@ -32,31 +32,52 @@ export const SET_SUONI = {
   newtype: { nome: 'Newtype', desc: 'Brillanti, con un\'eco luminosa' },
   retro: { nome: 'Retro 8-bit', desc: 'Come un videogioco anni \'80' },
   minimal: { nome: 'Minimal', desc: 'Tocchi morbidi e discreti' },
+  vintage: { nome: 'Vintage \'79', desc: 'Bip analogici con il tremolio del nastro, come i robot anni \'70-\'80' },
+  fm: { nome: 'Anni \'80 FM', desc: 'Campanelli e synth FM da serie anni \'80' },
+  ferro: { nome: 'Ferro e sangue', desc: 'Ispirato a Iron-Blooded Orphans: metallo, colpi pesanti, officina' },
+  gn: { nome: 'Particelle GN', desc: 'Ispirato a Gundam 00: cristallino, luminoso' },
+  fighter: { nome: 'Fighter', desc: 'Ispirato a G Gundam: colpi da arti marziali e gong' },
+  cosmic: { nome: 'Cosmic Era', desc: 'Ispirato a Gundam SEED: scie digitali e scansioni' },
+  mercurio: { nome: 'Mercurio', desc: 'Ispirato a The Witch from Mercury: morbido e moderno' },
   reattore: { nome: 'Reattore', desc: 'Segreto: ronzio di un reattore che si accende', segreto: true },
 };
 export const EVENTI_SUONO = { tocchi: 'Tocchi su pulsanti e link', aperture: 'Apertura di menu e schede', conferme: 'Step fatti e conferme', fasi: 'Fase completata', avvio: 'Avvio dell\'app' };
 // Disegni sempre presenti nella galleria della Home
 export const DISEGNI_BASE = [
   { id: 'rx78', nome: 'Gundam a linee', url: '/img/hero-linee.webp', base: true },
-  { id: 'logo', nome: 'Il tuo logo', url: '/logo-grande.svg', base: true, scala: .75, y: 4, aureola: { on: true, colore: '#e6dc2a', dim: 95, y: 30 } },
+  { id: 'logo', nome: 'Il tuo logo', url: '/logo-grande.svg', base: true, scala: .75, y: 4, aureola: { on: true, forma: 'raggi', fuoco: false, colore: '#e6dc2a', dim: 95, y: 30 } },
+  { id: 'manata', nome: 'La manata (mecha animato)', url: '/img/mecha-manata.svg', base: true, svg: true, entrata: 'nessuna', luce: .8, scala: .9, y: 4 },
 ];
-const DEF_DIS = { entrata: 'dissolvenza', effetto: 'nessuno', aureola: { on: false, colore: '#e6dc2a', arcobaleno: false, dim: 100, y: 32, raggi: 16 }, y: 0, scala: 1, specchia: false, luce: .5 };
+export const FORME_AUREOLA = { anello: { nome: 'Anello', desc: 'Cerchio di luce a fasce, come il God Gundam' }, raggi: { nome: 'Raggi', desc: 'Una ruota di punte' }, entrambi: { nome: 'Anello e raggi' } };
+// Fondali originali per la Home (disegnati con il CSS, nessuna immagine presa dal web)
+export const FONDALI = {
+  nessuno: { nome: 'Nessuno', desc: 'Solo il colore del tema' },
+  stelle: { nome: 'Spazio profondo', desc: 'Stelle che brillano piano' },
+  hangar: { nome: 'Hangar', desc: 'Pavimento a griglia in prospettiva' },
+  esagoni: { nome: 'Corazza', desc: 'Trama a esagoni' },
+  particelle: { nome: 'Particelle', desc: 'Luci che salgono lente' },
+  radar: { nome: 'Radar', desc: 'Cerchi e scansione che gira' },
+  colonia: { nome: 'Colonia spaziale', desc: 'Linee curve di un cilindro orbitale' },
+  marte: { nome: 'Tramonto su Marte', desc: 'Cielo rosso e polvere' },
+  progetto: { nome: 'Tavola tecnica', desc: 'Righe e quote da progetto' },
+};
+const DEF_DIS = { entrata: 'dissolvenza', effetto: 'nessuno', aureola: { on: false, forma: 'anello', colore: '#e6dc2a', fuoco: true, arcobaleno: false, dim: 100, x: 50, y: 32, raggi: 16 }, y: 0, scala: 1, specchia: false, luce: .5 };
 const num = (v, min, max, d) => { v = +v; return Number.isFinite(v) ? Math.min(max, Math.max(min, v)) : d; };
 const hex = (v, d) => /^#[0-9a-f]{6}$/i.test(v || '') ? v : d;
 export function pulisciDisegno(x = {}, base = {}) {
   const a = { ...DEF_DIS.aureola, ...(base.aureola || {}), ...(x.aureola || {}) };
   return {
     id: String(x.id || base.id || '').replace(/[^a-z0-9-]/gi, '').slice(0, 40), nome: String(x.nome ?? base.nome ?? 'Disegno').slice(0, 40),
-    url: base.base ? base.url : (typeof x.url === 'string' && /^https:\/\//.test(x.url) ? x.url.slice(0, 500) : ''), base: !!base.base,
+    url: base.base ? base.url : (typeof x.url === 'string' && /^https:\/\//.test(x.url) ? x.url.slice(0, 500) : ''), base: !!base.base, svg: !!base.svg,
     entrata: scegli(x.entrata ?? base.entrata, ENTRATE, DEF_DIS.entrata), effetto: scegli(x.effetto ?? base.effetto, EFFETTI, DEF_DIS.effetto),
-    aureola: { on: !!a.on, colore: hex(a.colore, '#e6dc2a'), arcobaleno: !!a.arcobaleno, dim: num(a.dim, 40, 180, 100), y: num(a.y, 0, 80, 32), raggi: Math.round(num(a.raggi, 6, 32, 16)) },
+    aureola: { on: !!a.on, forma: ['anello', 'raggi', 'entrambi'].includes(a.forma) ? a.forma : 'anello', colore: hex(a.colore, '#e6dc2a'), fuoco: !!a.fuoco && !a.arcobaleno, arcobaleno: !!a.arcobaleno, dim: num(a.dim, 40, 180, 100), x: num(a.x, 10, 90, 50), y: num(a.y, 0, 120, 32), raggi: Math.round(num(a.raggi, 6, 32, 16)) },
     y: num(x.y ?? base.y, -40, 40, 0), scala: num(x.scala ?? base.scala, .4, 1.6, 1), specchia: !!(x.specchia ?? base.specchia), luce: num(x.luce ?? base.luce, .1, 1, .5),
   };
 }
 
 export const DEF = { tema: 'antracite', accento: 'bianco', carattere: 'tecnico', testo: 'normale', animazioni: 'piene', suoni: true, volume: .8, set: 'plancia',
   eventi: { tocchi: true, aperture: true, conferme: true, fasi: true, avvio: true }, avvio: 'tocca', account: null, segreti: [],
-  home: { disegno: 'rx78', rotazione: 'fisso', stile: 'linee', evidenza: true, numeri: true, saluto: true, galleria: [] } };
+  home: { disegno: 'rx78', rotazione: 'fisso', stile: 'linee', fondale: 'nessuno', intensita: .8, evidenza: true, numeri: true, saluto: true, galleria: [] } };
 
 const scegli = (v, lista, def) => Object.hasOwn(lista, v) ? v : def;
 export function pulisci(x = {}) {
@@ -78,6 +99,7 @@ export function pulisci(x = {}) {
     segreti: Array.isArray(x.segreti) ? x.segreti.filter(s => /^[a-z]{2,20}$/.test(s)).slice(0, 20) : [],
     home: {
       disegno, rotazione: scegli(h.rotazione, ROTAZIONI, 'fisso'), stile: scegli(h.stile, STILI, DEF.home.stile),
+      fondale: scegli(h.fondale, FONDALI, 'nessuno'), intensita: num(h.intensita, .1, 1, .8),
       evidenza: h.evidenza === undefined ? true : !!h.evidenza, numeri: h.numeri === undefined ? true : !!h.numeri, saluto: h.saluto === undefined ? true : !!h.saluto,
       galleria,
     },

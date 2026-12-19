@@ -5,7 +5,8 @@ import { COLORI, PRODOTTI, CASA, METODI, FASI, ANTIPANICO, FIGURE, consiglia, pa
 import { icoSez, icoProdotto, iconaProdotto, icoOggetto, icoOggettoCol } from './icone.js';
 import { aggiornaMenu } from './menu.js';
 import { FAQ, CATEGORIE, cerca as cercaGuida, spezza } from './chiedi.js';
-import { imp, applica as applicaImp, animazioni, TEMI, ACCENTI, CARATTERI, TESTI, ANIMAZIONI, STILI, ENTRATE, EFFETTI, ROTAZIONI, AVVII, SET_SUONI, EVENTI_SUONO } from './impostazioni.js';
+import { imp, applica as applicaImp, animazioni, TEMI, ACCENTI, CARATTERI, TESTI, ANIMAZIONI, STILI, ENTRATE, EFFETTI, ROTAZIONI, AVVII, SET_SUONI, EVENTI_SUONO, FONDALI, FORME_AUREOLA } from './impostazioni.js';
+import { MECHA_SVG } from './mecha.js';
 import { suona, ultimoSuono } from './suoni.js';
 import { consigliati, PRIORITA } from './consigli.js';
 
@@ -15,8 +16,13 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 const eur = n => (+n || 0).toLocaleString('it-IT', { style: 'currency', currency: 'EUR' });
 const money = (n, v) => v === 'EUR' ? eur(n) : `${(+n).toLocaleString('it-IT')} ${v === 'JPY' ? '¥' : esc(v)}`;
 const dataIt = d => d ? new Date(d + 'T12:00').toLocaleDateString('it-IT', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
-const APP_VER = '0.9.0';
+const APP_VER = '0.10.0';
 const NOVITA = [
+  'Aureola rifatta come l\'anello del God Gundam: fasce di luce gialle, arancio e rosse che girano piano. Si accende e si spegne per ogni disegno, e puoi scegliere anello, raggi o entrambi.',
+  'La manata: un mecha originale a linee che carica il colpo, ti tira una manata con il palmo aperto, fa tremare lo schermo e resta lì fermo, con gli occhi rossi.',
+  'Importa in un colpo solo un pacchetto di disegni già pronti (galleria.json): nomi, aureole e immagine dell\'Account si impostano da soli.',
+  'Fondali originali per la Home: spazio, hangar, corazza a esagoni, particelle, radar, colonia spaziale, tramonto su Marte, tavola tecnica.',
+  'Nuovi set di suoni: Vintage \'79, Anni \'80 FM, e set ispirati alle serie (Ferro e sangue, Particelle GN, Fighter, Cosmic Era, Mercurio).',
   'Galleria di disegni per la Home: carica le immagini dei Gundam che preferisci (anche più insieme), l\'app le trasforma in linee. Puoi sceglierne uno o farli girare a ogni apertura o ogni giorno.',
   'Animazioni del disegno: discesa dall\'alto con atterraggio, manata che carica, colpisce e resta ferma, scansione; effetti respiro, bagliore e disturbo.',
   'Aureola dietro al disegno (perfetta per il God Gundam): colore a scelta o tutti i colori, grandezza, altezza e numero di raggi.',
@@ -793,30 +799,51 @@ function disegnoAttuale() {
   return H.galleria.find(g => g.id === id);
 }
 // L'aureola dietro al disegno: ruota di raggi, un colore o tutti i colori
+let AUR_N = 0;
 function aureolaSvg(a) {
-  const n = a.raggi, w = 360 / n * .3, rad = d => d * Math.PI / 180, pt = (r, d) => `${(r * Math.sin(rad(d))).toFixed(1)},${(-r * Math.cos(rad(d))).toFixed(1)}`;
-  const col = i => a.arcobaleno ? `hsl(${Math.round(i * 360 / n)} 90% 62%)` : a.colore;
-  const raggi = Array.from({ length: n }, (_, i) => { const d = i * 360 / n; return `<polygon points="${pt(60, d - w)} ${pt(98, d)} ${pt(60, d + w)} ${pt(66, d)}" fill="${col(i)}" fill-opacity=".55" stroke="${col(i)}" stroke-width="1"/>`; }).join('');
-  const anello = a.arcobaleno ? 'url(#aurg)' : a.colore;
-  return `<div class="aureola" style="--ay:${a.y}%;--ad:${a.dim}%;--ac:${a.arcobaleno ? '#fff' : a.colore}"><svg viewBox="-110 -110 220 220" aria-hidden="true">
-    ${a.arcobaleno ? '<defs><linearGradient id="aurg" x1="0" x2="1" y1="0" y2="1"><stop offset="0" stop-color="#ff5a5a"/><stop offset=".33" stop-color="#ffd84a"/><stop offset=".66" stop-color="#4ad7ff"/><stop offset="1" stop-color="#b98cff"/></linearGradient></defs>' : ''}
-    <g class="aur-rot">${raggi}</g>
-    <circle r="56" fill="none" stroke="${anello}" stroke-width="3.5"/><circle r="48" fill="none" stroke="${anello}" stroke-width="1" stroke-opacity=".7"/>
-    <circle r="104" fill="none" stroke="${anello}" stroke-width=".8" stroke-opacity=".5" stroke-dasharray="2 6" class="aur-rot2"/></svg></div>`;
+  const id = 'aur' + (++AUR_N), rad = d => d * Math.PI / 180, pt = (r, d) => `${(r * Math.sin(rad(d))).toFixed(1)},${(-r * Math.cos(rad(d))).toFixed(1)}`;
+  // colori: fuoco (giallo → arancio → rosso, come l'anello del God Gundam), tutti i colori, oppure il tuo colore
+  const FUOCO = ['#fff1a8', '#ffd84a', '#ffb02e', '#ff7a1f', '#ff4a1c', '#e0262a'];
+  const tinta = t => a.arcobaleno ? `hsl(${Math.round(t * 330)} 92% 62%)` : a.fuoco ? FUOCO[Math.min(5, Math.floor(t * 6))] : a.colore;
+  let corpo = '';
+  if (a.forma !== 'raggi') {
+    // anello a fasce: un disco traslucido sfumato + tante strisce circolari sottili che girano piano
+    const stops = a.arcobaleno ? [0, .2, .4, .6, .8, 1].map(t => `<stop offset="${(.56 + t * .44).toFixed(2)}" stop-color="${tinta(t)}" stop-opacity="${(.65 - t * .25).toFixed(2)}"/>`).join('')
+      : `<stop offset=".56" stop-color="${tinta(0)}" stop-opacity=".75"/><stop offset=".7" stop-color="${tinta(.35)}" stop-opacity=".6"/><stop offset=".86" stop-color="${tinta(.7)}" stop-opacity=".5"/><stop offset="1" stop-color="${tinta(.99)}" stop-opacity=".2"/>`;
+    const strisce = Array.from({ length: 22 }, (_, i) => { const t = i / 21, r = 58 + t * 44, dash = 8 + (i * 37 % 60), gap = 3 + (i * 13 % 18);
+      return `<circle r="${r.toFixed(1)}" fill="none" stroke="${tinta(t)}" stroke-width="${(1.6 - t * .7).toFixed(2)}" stroke-opacity="${(.85 - (i % 3) * .2).toFixed(2)}" stroke-dasharray="${dash} ${gap}" transform="rotate(${i * 47})"/>`; }).join('');
+    corpo += `<defs><radialGradient id="${id}" r=".5" cx=".5" cy=".5" gradientUnits="objectBoundingBox"><stop offset=".53" stop-color="${tinta(0)}" stop-opacity="0"/>${stops}</radialGradient></defs>
+      <circle r="104" fill="url(#${id})"/><g class="aur-rot">${strisce}</g>
+      <circle r="57" fill="none" stroke="${tinta(0)}" stroke-width="1.4" stroke-opacity=".9"/><circle r="102" fill="none" stroke="${tinta(1)}" stroke-width="1" stroke-opacity=".6" class="aur-rot2" stroke-dasharray="40 10"/>`;
+  }
+  if (a.forma !== 'anello') {
+    const n = a.raggi, w = 360 / n * .3, r0 = a.forma === 'entrambi' ? 100 : 60, r1 = a.forma === 'entrambi' ? 112 : 98;
+    corpo += `<g class="aur-rot">${Array.from({ length: n }, (_, i) => { const d = i * 360 / n, c = tinta(i / n); return `<polygon points="${pt(r0, d - w * .6)} ${pt(r1, d)} ${pt(r0, d + w * .6)} ${pt(r0 + 6, d)}" fill="${c}" fill-opacity=".55" stroke="${c}" stroke-width="1"/>`; }).join('')}</g>`;
+    if (a.forma === 'raggi') corpo += `<circle r="56" fill="none" stroke="${tinta(.5)}" stroke-width="3.5"/><circle r="48" fill="none" stroke="${tinta(.5)}" stroke-width="1" stroke-opacity=".7"/>`;
+  }
+  return `<div class="aureola ${a.forma === 'raggi' ? '' : 'anello'}" style="--ayn:${a.y};--ax:${a.x}%;--ad:${a.dim}%;--ac:${a.arcobaleno ? '#fff' : a.fuoco ? '#ff8a2a' : a.colore}"><svg viewBox="-115 -115 230 230" aria-hidden="true">${corpo}</svg></div>`;
 }
 function heroHtml(g, stile, extra = '') {
   if (!g) return '<div class="home-hero vuoto" aria-hidden="true"></div>';
   return `<div class="home-hero st-${stile} en-${g.entrata} ef-${g.effetto} ${g.base ? 'ds-' + g.id : ''} ${extra}" data-hero="${esc(g.id)}" style="--hero:url('${esc(g.url)}');--sc:${g.scala};--dy:${g.y}%;--luce:${g.luce};--sx:${g.specchia ? -1 : 1}">
     ${g.aureola.on ? aureolaSvg(g.aureola) : ''}
-    <div class="hero-pos"><div class="hero-ent"><div class="hero-eff">${stile === 'linee' ? `<img src="${esc(g.url)}" alt="" decoding="async">` : '<div class="hero-tinta"></div>'}</div></div></div>
+    <div class="hero-pos"><div class="hero-ent"><div class="hero-eff">${g.svg ? `<div class="hero-svg">${MECHA_SVG}</div>` : stile === 'linee' ? `<img src="${esc(g.url)}" alt="" decoding="async">` : '<div class="hero-tinta"></div>'}</div></div></div>
     <span class="hero-scan"></span><span class="hero-flash"></span></div>`;
 }
 let HERO_ANIM = false;
+// Il fondale sta fuori dalla pagina (dietro a tutto) e si vede solo nella Home
+function fondale(vista) {
+  const H = imp().home, vuole = vista === 'home' && H.fondale !== 'nessuno'; let el = $('#fondale');
+  if (!vuole) return el?.remove();
+  if (!el) { el = document.createElement('div'); el.id = 'fondale'; el.setAttribute('aria-hidden', 'true'); document.body.prepend(el); }
+  el.className = 'fondale fd-' + H.fondale; el.style.setProperty('--fi', H.intensita);
+}
 const heroHome = () => heroHtml(disegnoAttuale(), imp().home.stile, HERO_ANIM ? 'gioca' : '');
 // Suoni sincronizzati con l'animazione d'entrata (impatto della manata, atterraggio della discesa)
 function suoniHero(root = document) {
   const h = $('.home-hero[data-hero]', root); if (!h || FERMO()) return;
   if (h.classList.contains('en-manata')) setTimeout(() => suona('impatto'), 1150);
+  if (h.classList.contains('ds-manata') && h.querySelector('.mecha')) { setTimeout(() => suona('carica'), 450); setTimeout(() => suona('impatto'), 1130); }
   if (h.classList.contains('en-discesa')) suona('discesa');
 }
 function rigiocaHero(h) { if (!h) return; h.classList.remove('gioca'); void h.offsetWidth; h.classList.add('gioca'); suoniHero(h.parentElement); }
@@ -854,10 +881,13 @@ function viewImpostazioni() {
   <section class="impsez brk" id="imp-home"><h2>Home</h2>
     <h3>Galleria dei disegni</h3>
     <p class="muted small">Carica le immagini dei Gundam che ti piacciono (dal telefono o dal PC): le trasformo in disegni a linee. Tocca ✎ per animazione, aureola, posizione e grandezza.</p>
-    <div class="gal">${H.galleria.map(g => `<div class="galit ${H.disegno === g.id ? 'on' : ''}"><button class="galsel" data-imp="home.disegno" data-v="${esc(g.id)}"><span class="dis-pv">${g.aureola.on ? '<i class="gal-aur"></i>' : ''}<img src="${esc(g.url)}" alt="" loading="lazy"></span><b>${esc(g.nome)}</b><small>${esc(ENTRATE[g.entrata].nome)}${g.aureola.on ? ' · aureola' : ''}</small></button><button class="galmod" data-galmod="${esc(g.id)}" aria-label="Modifica ${esc(g.nome)}">✎</button></div>`).join('')}
+    <div class="gal">${H.galleria.map(g => `<div class="galit ${H.disegno === g.id ? 'on' : ''}"><button class="galsel" data-imp="home.disegno" data-v="${esc(g.id)}"><span class="dis-pv">${g.aureola.on ? '<i class="gal-aur"></i>' : ''}${g.svg ? MECHA_SVG : `<img src="${esc(g.url)}" alt="" loading="lazy">`}</span><b>${esc(g.nome)}</b><small>${esc(ENTRATE[g.entrata].nome)}${g.aureola.on ? ' · aureola' : ''}</small></button><button class="galmod" data-galmod="${esc(g.id)}" aria-label="Modifica ${esc(g.nome)}">✎</button></div>`).join('')}
       <div class="galit ${H.disegno === 'nessuno' ? 'on' : ''}"><button class="galsel" data-imp="home.disegno" data-v="nessuno"><span class="dis-pv"><span>—</span></span><b>Nessun disegno</b><small>Solo lo sfondo</small></button></div>
-      <label class="galit galadd"><span class="dis-pv"><span>＋</span></span><b>Aggiungi immagini</b><small>Anche più di una</small><input type="file" accept="image/*" multiple hidden data-heroimg></label></div>
+      <label class="galit galadd"><span class="dis-pv"><span>＋</span></span><b>Aggiungi immagini</b><small>Anche più di una</small><input type="file" accept="image/*,.json,application/json" multiple hidden data-heroimg></label></div>
     <h3>Quale mostrare</h3>${opz('home.rotazione', H.rotazione, ROTAZIONI, (id, r) => `<b>${r.nome}</b>`)}
+    <h3>Fondale</h3><p class="muted small">Sfondi originali disegnati dall'app, prendono il tuo colore principale.</p>
+    ${opz('home.fondale', H.fondale, FONDALI, (id, f) => `<span class="fd-pv">${id === 'nessuno' ? '' : `<span class="fondale fd-${id}"></span>`}</span><b>${f.nome}</b><small>${f.desc}</small>`)}
+    <label class="vol ${H.fondale === 'nessuno' ? 'off' : ''}">Intensità<input type="range" min="0.1" max="1" step="0.05" value="${H.intensita}" data-fondint aria-label="Intensità del fondale"><span>${Math.round(H.intensita * 100)}%</span></label>
     <h3>Stile delle linee</h3>${opz('home.stile', H.stile, STILI, (id, st) => `<span class="sti-pv st-${id}" style="--hero:url('${esc((H.galleria.find(g => g.id === H.disegno) || H.galleria[0]).url)}')"><i></i></span><b>${st.nome}</b>`)}
     <h3>Cosa mostrare</h3>
     <div class="swis">${interruttore('home.evidenza', H.evidenza, 'Kit in evidenza', 'La scheda con "Riprendi da qui"')}
@@ -897,10 +927,12 @@ function openDisegno(id) {
     <h2>Entrata</h2>${opzG('entrata', g.entrata, ENTRATE)}
     <h2>Effetto continuo</h2>${opzG('effetto', g.effetto, EFFETTI)}
     <h2>Aureola dietro</h2>
-    <div class="swis"><button class="swi ${a.on ? 'on' : ''}" role="switch" aria-checked="${a.on}" data-galsw="aureola.on"><span class="swi-t"><b>Mostra l'aureola</b><small>Una ruota di luce che gira dietro al disegno</small></span><i></i></button>
-      <button class="swi ${a.arcobaleno ? 'on' : ''}" role="switch" aria-checked="${a.arcobaleno}" data-galsw="aureola.arcobaleno"><span class="swi-t"><b>Tutti i colori</b><small>Ogni raggio di un colore diverso</small></span><i></i></button></div>
+    <div class="swis"><button class="swi ${a.on ? 'on' : ''}" role="switch" aria-checked="${a.on}" data-galsw="aureola.on"><span class="swi-t"><b>Mostra l'aureola</b><small>Accendila o spegnila quando vuoi</small></span><i></i></button>
+      <button class="swi ${a.fuoco ? 'on' : ''}" role="switch" aria-checked="${a.fuoco}" data-galsw="aureola.fuoco"><span class="swi-t"><b>Colori del fuoco</b><small>Giallo, arancio e rosso, come il God Gundam</small></span><i></i></button>
+      <button class="swi ${a.arcobaleno ? 'on' : ''}" role="switch" aria-checked="${a.arcobaleno}" data-galsw="aureola.arcobaleno"><span class="swi-t"><b>Tutti i colori</b><small>Arcobaleno</small></span><i></i></button></div>
+    <h3>Forma</h3>${opzG('aureola.forma', a.forma, FORME_AUREOLA)}
     <div class="row colrow"><label class="colpick">Colore <input type="color" value="${a.colore}" data-galf="aureola.colore"></label>${['#e6dc2a', '#ff6464', '#7aa7ff', '#5fd6a0', '#ff9d52', '#b99dff', '#f4f4f2'].map(c => `<button class="colsw" style="--c:${c}" data-galcol="${c}" aria-label="Colore ${c}"></button>`).join('')}</div>
-    ${sl('aureola.dim', 'Grandezza', 40, 180, 5, a.dim, v => v + '%')}${sl('aureola.y', 'Altezza', 0, 80, 1, a.y, v => v + '%')}${sl('aureola.raggi', 'Raggi', 6, 32, 1, a.raggi)}
+    ${sl('aureola.dim', 'Grandezza', 40, 180, 5, a.dim, v => v + '%')}${sl('aureola.y', 'Altezza', 0, 120, 1, a.y, v => v + '%')}${sl('aureola.x', 'Sinistra / destra', 10, 90, 1, a.x, v => v + '%')}${sl('aureola.raggi', 'Raggi', 6, 32, 1, a.raggi)}
     <h2>Posizione e aspetto</h2>
     ${sl('scala', 'Grandezza', .4, 1.6, .05, g.scala, v => Math.round(v * 100) + '%')}${sl('y', 'Su / giù', -40, 40, 1, g.y, v => v + '%')}${sl('luce', 'Luminosità', .1, 1, .05, g.luce, v => Math.round(v * 100) + '%')}
     <div class="swis"><button class="swi ${g.specchia ? 'on' : ''}" role="switch" aria-checked="${g.specchia}" data-galsw="specchia"><span class="swi-t"><b>Specchia</b><small>Guarda dall'altra parte</small></span><i></i></button></div>
@@ -922,7 +954,7 @@ function campoDisegno(el, fine) {
   const [a, b] = el.dataset.galf.split('.'), num = el.type === 'range', v = num ? +el.value : el.value;
   if (num) { const sp = el.nextElementSibling; if (sp) sp.textContent = a === 'scala' || a === 'luce' ? Math.round(v * 100) + '%' : b === 'raggi' ? v : v + '%'; }
   if (a === 'nome' && !fine) return;
-  const campi = b ? { [a]: { [b]: v, ...(b === 'colore' ? { on: true, arcobaleno: false } : {}) } } : { [a]: v };
+  const campi = b ? { [a]: { [b]: v, ...(b === 'colore' ? { on: true, arcobaleno: false, fuoco: false } : {}) } } : { [a]: v };
   if (fine) { salvaDisegno(id, campi); rinfrescaSotto(); if (b === 'colore') $$('[data-galsw^="aureola."]').forEach(x => { const on = x.dataset.galsw === 'aureola.on'; x.classList.toggle('on', on); x.setAttribute('aria-checked', on); }); }
   else applicaImp({ ...imp(), home: { ...imp().home, galleria: imp().home.galleria.map(g => g.id === id ? { ...g, ...campi, aureola: { ...g.aureola, ...(campi.aureola || {}) } } : g) } });
   aggiornaAnteprima();
@@ -966,6 +998,7 @@ const nomeDaFile = f => { const n = String(f.name || '').replace(/\.[a-z0-9]+$/i
   return !n || /^(img|image|immagine|screenshot|pxl|dsc|photo|foto|whatsapp|download|\d)|^[0-9a-f]{8}\b/i.test(n) ? 'Disegno ' + (imp().home.galleria.length - 1) : n.slice(0, 40); };
 // Una o più immagini: per ognuna scegli dettaglio, spessore e nome, poi finisce nella galleria
 async function openHeroImg(files) {
+  if ([...files].some(f => /\.json$/i.test(f.name))) return importaPacchetto([...files]);
   const coda = [...files].filter(f => f && /^image\//.test(f.type || 'image/')); if (!coda.length) return;
   let i = 0, aggiunti = 0;
   const prossima = async () => {
@@ -996,8 +1029,33 @@ async function openHeroImg(files) {
   };
   prossima();
 }
+// Pacchetto di disegni già pronti (preparati per te): galleria.json + immagini a linee + eventuale immagine Account
+async function importaPacchetto(files) {
+  let P; try { P = JSON.parse(await files.find(f => /\.json$/i.test(f.name)).text()); } catch { return toast('Il file galleria.json non si legge'); }
+  const perNome = n => files.find(f => f.name.normalize() === String(n).normalize());
+  const voci = (P.disegni || []).filter(d => perNome(d.file)), giaCi = new Set(imp().home.galleria.map(g => g.nome));
+  const nuove = voci.filter(d => !giaCi.has(d.nome));
+  openDrawer(`<button class="btn small x" data-close>Chiudi ✕</button><div class="code">GALLERIA · IMPORTAZIONE</div><h1><b>Disegni pronti</b></h1>
+    <p class="sub">${nuove.length} disegni da aggiungere${voci.length > nuove.length ? ` (${voci.length - nuove.length} già presenti)` : ''}${P.account && perNome(P.account) ? ' + immagine del pulsante Account' : ''}.</p>
+    <div class="pkbar"><i id="pkbar"></i></div><p class="muted small" id="pktxt">Preparo…</p>`);
+  const aggiunte = [];
+  for (const [i, d] of nuove.entries()) {
+    $('#pktxt') && ($('#pktxt').textContent = `Carico ${i + 1} di ${nuove.length}: ${d.nome}`);
+    try {
+      const f = perNome(d.file), dataUrl = await new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = no; r.readAsDataURL(f); });
+      const { url } = await api('impostazioni/immagine', { method: 'POST', body: { dataUrl, tipo: 'home' } });
+      aggiunte.push({ ...d, id: 'mio' + Date.now().toString(36) + i, url, file: undefined });
+    } catch (e) { toast(`${d.nome}: ${e.message}`); }
+    $('#pkbar') && ($('#pkbar').style.width = Math.round((i + 1) / Math.max(1, nuove.length) * 100) + '%');
+  }
+  const patch = {};
+  if (aggiunte.length) patch.home = { galleria: [...imp().home.galleria, ...aggiunte], ...(P.disegno ? { disegno: aggiunte.find(a => a.nome === P.disegno)?.id || imp().home.disegno } : {}), ...(P.rotazione ? { rotazione: P.rotazione } : {}) };
+  if (P.account && perNome(P.account)) { try { await caricaAccount(perNome(P.account), true); } catch {} }
+  if (Object.keys(patch).length) salvaImp(patch);
+  closeDrawer(); suona('conferma'); toast(`${aggiunte.length} disegni aggiunti alla galleria`, true); render(false);
+}
 // Immagine del pulsante Account: ritaglio quadrato al centro, 192 px, PNG (tiene la trasparenza)
-async function caricaAccount(file) {
+async function caricaAccount(file, zitto = false) {
   if (!file) return;
   try {
     const img = await createImageBitmap(file), lato = Math.min(img.width, img.height), N = 192;
@@ -1005,7 +1063,7 @@ async function caricaAccount(file) {
     g.imageSmoothingQuality = 'high'; g.drawImage(img, (img.width - lato) / 2, (img.height - lato) / 2, lato, lato, 0, 0, N, N);
     toast('Salvo l\'immagine…');
     const { url } = await api('impostazioni/immagine', { method: 'POST', body: { dataUrl: c.toDataURL('image/png'), tipo: 'account' } });
-    salvaImp({ account: url }); suona('conferma'); toast('Pulsante Account aggiornato'); render();
+    salvaImp({ account: url }); if (zitto) return; suona('conferma'); toast('Pulsante Account aggiornato'); render();
   } catch (e) { suona('errore'); toast(e.message || 'Non riesco a leggere questa immagine'); }
 }
 
@@ -1243,6 +1301,7 @@ function render(anim = true) {
   HERO_ANIM = anim && !FERMO();
   app.innerHTML = (views[v] || viewHome)();
   if (HERO_ANIM) suoniHero(app);
+  fondale(views[v] ? v : 'home');
   document.body.dataset.vista = views[v] ? v : 'home';
   app.classList.toggle('enter', anim && !FERMO());
   if (anim && !FERMO()) { void app.offsetWidth; countUp(); }
@@ -1314,18 +1373,20 @@ document.addEventListener('click', async e => {
     if ('galplay' in t.dataset) { const h = $('#disprev .home-hero'); h?.classList.remove('fermo'); return rigiocaHero(h); }
     const dis = $('.sheet')?.dataset.disegno;
     if (t.dataset.galopz && dis) {
-      salvaDisegno(dis, { [t.dataset.galopz]: t.dataset.v });
+      const [ga, gb] = t.dataset.galopz.split('.'); salvaDisegno(dis, gb ? { [ga]: { [gb]: t.dataset.v, on: true } } : { [ga]: t.dataset.v });
       $$(`[data-galopz="${t.dataset.galopz}"]`).forEach(b => b.classList.toggle('on', b === t));
       aggiornaAnteprima(true); return rinfrescaSotto();
     }
     if (t.dataset.galsw && dis) {
       const g = imp().home.galleria.find(x => x.id === dis), [a, b] = t.dataset.galsw.split('.'), v = !(b ? g[a][b] : g[a]);
-      salvaDisegno(dis, b ? { [a]: { [b]: v } } : { [a]: v });
+      const altro = { fuoco: 'arcobaleno', arcobaleno: 'fuoco' }[b];
+      salvaDisegno(dis, b ? { [a]: { [b]: v, ...(altro && v ? { [altro]: false, on: true } : {}) } } : { [a]: v });
+      if (altro && v) { const o = $(`[data-galsw="aureola.${altro}"]`); o?.classList.remove('on'); o?.setAttribute('aria-checked', false); }
       t.classList.toggle('on', v); t.setAttribute('aria-checked', v); suona(v ? 'conferma' : 'annulla');
       aggiornaAnteprima(a === 'aureola' && v); return rinfrescaSotto();
     }
     if (t.dataset.galcol && dis) {
-      salvaDisegno(dis, { aureola: { colore: t.dataset.galcol, on: true, arcobaleno: false } });
+      salvaDisegno(dis, { aureola: { colore: t.dataset.galcol, on: true, arcobaleno: false, fuoco: false } });
       const c = $('[data-galf="aureola.colore"]'); if (c) c.value = t.dataset.galcol;
       $$('[data-galsw^="aureola."]').forEach(b => { const on = b.dataset.galsw === 'aureola.on'; b.classList.toggle('on', on); b.setAttribute('aria-checked', on); });
       aggiornaAnteprima(); return rinfrescaSotto();
@@ -1442,6 +1503,7 @@ document.addEventListener('change', async e => {
   if ('accimg' in e.target.dataset) { const f = e.target.files[0]; e.target.value = ''; return caricaAccount(f); }
   if (e.target.dataset.galf) return campoDisegno(e.target, true);
   if ('volume' in e.target.dataset) { salvaImp({ volume: +e.target.value }); suona('tap'); return; }
+  if ('fondint' in e.target.dataset) { salvaImp({ home: { intensita: +e.target.value } }); return; }
   if ('archivio' in e.target.dataset) {
     const f = e.target.files[0]; if (!f) return;
     try { const j = JSON.parse(await f.text()); if (!confirm(`Importare ${j.kit?.length || 0} kit e ${j.ordini?.length || 0} ordini? I dati attuali dell'app online verranno sostituiti.`)) return;
@@ -1470,7 +1532,7 @@ document.addEventListener('change', async e => {
   await api('ordini/' + id, { method: 'PATCH', body: { cambio_eur: +cambio.toFixed(4) } }); await reload(); render(false); toast('Cambio aggiornato');
 });
 function aggiornaMateriali() { const l = $('#matlista'); if (l) l.innerHTML = listaMateriali(); else render(false); }
-document.addEventListener('input', e => { if (e.target.dataset.galf) return campoDisegno(e.target, false); if ('volume' in e.target.dataset) { const sp = e.target.nextElementSibling; if (sp) sp.textContent = Math.round(e.target.value * 100) + '%'; return; } if (e.target.id === 'cercakit') { HK.q = e.target.value; aggiornaGriglia(); return; } if (e.target.id === 'cercamat') { CERCA_MAT = e.target.value; $('#matlista').innerHTML = listaMateriali(); } });
+document.addEventListener('input', e => { if (e.target.dataset.galf) return campoDisegno(e.target, false); if ('fondint' in e.target.dataset) { const sp = e.target.nextElementSibling; if (sp) sp.textContent = Math.round(e.target.value * 100) + '%'; return; } if ('volume' in e.target.dataset) { const sp = e.target.nextElementSibling; if (sp) sp.textContent = Math.round(e.target.value * 100) + '%'; return; } if (e.target.id === 'cercakit') { HK.q = e.target.value; aggiornaGriglia(); return; } if (e.target.id === 'cercamat') { CERCA_MAT = e.target.value; $('#matlista').innerHTML = listaMateriali(); } });
 document.addEventListener('keydown', e => { if (e.key === 'Escape') closeDrawer(); });
 window.addEventListener('hashchange', () => { $('#drawer').hidden = true; if (!location.hash.startsWith('#/guida/')) TAB = 'metodo'; render(); scrollTo(0, 0); });
 
