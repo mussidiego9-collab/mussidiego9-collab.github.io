@@ -16,8 +16,9 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 const eur = n => (+n || 0).toLocaleString('it-IT', { style: 'currency', currency: 'EUR' });
 const money = (n, v) => v === 'EUR' ? eur(n) : `${(+n).toLocaleString('it-IT')} ${v === 'JPY' ? '¥' : esc(v)}`;
 const dataIt = d => d ? new Date(d + 'T12:00').toLocaleDateString('it-IT', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
-const APP_VER = '0.11.0';
+const APP_VER = '0.11.1';
 const NOVITA = [
+  'Foto trasformate in disegni con linee nette, come un disegno vettoriale: solo i contorni dei pezzi, nei loro colori, senza zone piene. Vale anche per le foto che carichi tu e per la cartella collegata, e ogni disegno si centra da solo ignorando scritte e firme.',
   'Set pronti ispirati alle serie (Tekkadan, Federazione, Zeon, Celestial Being, Shuffle Alliance, Cosmic Era, Mercurio, Destroy Mode, Newtype): un tocco e cambiano tema, colori, scrittura, fondale e suoni. Poi personalizzi tutto tu.',
   'Più temi e colori ispirati alle serie, e un colore principale che scegli tu con la tavolozza. Il disegno della Home e il fondale possono avere un colore tutto loro, anche in Progetto tecnico.',
   'Disegni rifatti con linee sottili e pulite, sempre centrati, e più grandi sul PC. Molti hanno due versioni: a un colore (il tuo) e con i loro colori iconici. Il God Gundam a colori ha già l\'aureola dentro il disegno.',

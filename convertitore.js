@@ -87,6 +87,105 @@ function ingrossa(A, w, h, volte) {
   return A;
 }
 
+// ---- Linee "vettoriali" (come un panel lining): bordi sottili → tracciati lisci ridisegnati, colore del pezzo ----
+// contrasto: stiro la luminosità tra il 2° e il 98° percentile (le foto scure tirano fuori i pannelli)
+function stira(Y) {
+  const c = []; for (let i = 0; i < Y.length; i += 9) c.push(Y[i]); c.sort((a, b) => a - b);
+  const lo = c[Math.floor(c.length * .02)], hi = c[Math.floor(c.length * .98)], k = 255 / Math.max(30, hi - lo);
+  return Y.map(v => Math.max(0, Math.min(255, (v - lo) * k)));
+}
+// bordi su luminosità + colore insieme (così si vedono anche i confini tra due colori ugualmente chiari)
+function bordiColore(rgb, Y, w, h, dettaglio) {
+  const Cr = new Float32Array(w * h), Cb = new Float32Array(w * h);
+  for (let i = 0; i < w * h; i++) { Cr[i] = (rgb[i * 4] - Y[i]) * .8; Cb[i] = (rgb[i * 4 + 2] - Y[i]) * .8; }
+  const ch = [sfoca(stira(Y), w, h, 1), sfoca(Cr, w, h, 2), sfoca(Cb, w, h, 2)];
+  const Gm = new Float32Array(w * h), Dm = new Float32Array(w * h);
+  for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) {
+    const i = y * w + x; let best = 0, bgx = 0, bgy = 0;
+    for (const C of ch) {
+      const gx = -C[i - w - 1] - 2 * C[i - 1] - C[i + w - 1] + C[i - w + 1] + 2 * C[i + 1] + C[i + w + 1];
+      const gy = -C[i - w - 1] - 2 * C[i - w] - C[i - w + 1] + C[i + w - 1] + 2 * C[i + w] + C[i + w + 1];
+      const m = gx * gx + gy * gy; if (m > best) { best = m; bgx = gx; bgy = gy; }
+    }
+    Gm[i] = Math.sqrt(best); Dm[i] = Math.atan2(bgy, bgx);
+  }
+  const N = new Float32Array(w * h);
+  for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) {
+    const i = y * w + x, a = ((Dm[i] * 180 / Math.PI) + 180) % 180;
+    const [o1, o2] = a < 22.5 || a >= 157.5 ? [-1, 1] : a < 67.5 ? [-w - 1, w + 1] : a < 112.5 ? [-w, w] : [-w + 1, w - 1];
+    if (Gm[i] >= Gm[i + o1] && Gm[i] >= Gm[i + o2]) N[i] = Gm[i];
+  }
+  const camp = []; for (let i = 0; i < N.length; i += 5) if (N[i] > 0) camp.push(N[i]); camp.sort((p, q) => p - q);
+  const alta = camp[Math.floor(camp.length * (.9 - dettaglio * .25))] || 1, bassa = alta * .4;
+  const E = new Uint8Array(w * h), pila = [];
+  for (let i = 0; i < N.length; i++) if (N[i] >= alta) { E[i] = 1; pila.push(i); }
+  while (pila.length) { const i = pila.pop(); for (const o of [-1, 1, -w, w, -w - 1, -w + 1, w - 1, w + 1]) { const j = i + o; if (j > 0 && j < N.length && !E[j] && N[j] >= bassa) { E[j] = 1; pila.push(j); } } }
+  for (let x = 0; x < w; x++) E[x] = E[(h - 1) * w + x] = 0; for (let y = 0; y < h; y++) E[y * w] = E[y * w + w - 1] = 0;
+  return E;
+}
+// segue i bordi pixel per pixel e li trasforma in tracciati (liste di punti)
+function catene(E, w, h, minimo) {
+  const vis = new Uint8Array(w * h), out = [], V = [-1, 1, -w, w, -w - 1, -w + 1, w - 1, w + 1];
+  const vicini = i => { let n = 0; for (const o of V) if (E[i + o]) n++; return n; };
+  const segui = s => {
+    const p = [s]; vis[s] = 1; let c = s;
+    for (;;) { let nx = -1; for (const o of V) { const j = c + o; if (E[j] && !vis[j]) { nx = j; break; } } if (nx < 0) break; vis[nx] = 1; p.push(nx); c = nx; }
+    return p;
+  };
+  for (const soloEstremi of [true, false])
+    for (let i = w; i < w * h - w; i++) if (E[i] && !vis[i] && (!soloEstremi || vicini(i) === 1)) { const p = segui(i); if (p.length >= minimo) out.push(p); }
+  return out;
+}
+// liscia i punti (media gaussiana) e li semplifica (Douglas-Peucker): linee nette, senza scalini
+function liscia(p, w) {
+  const xs = p.map(i => i % w), ys = p.map(i => (i / w) | 0), n = p.length, k = [.06, .12, .2, .24, .2, .12, .06], X = [], Yy = [];
+  for (let i = 0; i < n; i++) { let sx = 0, sy = 0; for (let j = -3; j <= 3; j++) { const q = Math.min(n - 1, Math.max(0, i + j)); sx += xs[q] * k[j + 3]; sy += ys[q] * k[j + 3]; } X.push(sx); Yy.push(sy); }
+  const tieni = new Uint8Array(n); tieni[0] = tieni[n - 1] = 1;
+  const rdp = (a, b) => { let mx = 0, mi = -1; const dx = X[b] - X[a], dy = Yy[b] - Yy[a], L = Math.hypot(dx, dy) || 1;
+    for (let i = a + 1; i < b; i++) { const d = Math.abs(dy * X[i] - dx * Yy[i] + X[b] * Yy[a] - Yy[b] * X[a]) / L; if (d > mx) { mx = d; mi = i; } }
+    if (mx > .6) { tieni[mi] = 1; rdp(a, mi); rdp(mi, b); } };
+  rdp(0, n - 1);
+  const out = []; for (let i = 0; i < n; i++) if (tieni[i]) out.push([X[i] + .5, Yy[i] + .5]);
+  return out;
+}
+// colore del pezzo vicino a ogni punto: media pesata verso i colori più vivi (il bianco dove non c'è colore)
+function campoColore(rgb, w, h) {
+  const R = new Float32Array(w * h), G = new Float32Array(w * h), B = new Float32Array(w * h), P = new Float32Array(w * h);
+  for (let i = 0; i < w * h; i++) {
+    const r = rgb[i * 4], g = rgb[i * 4 + 1], b = rgb[i * 4 + 2], mx = Math.max(r, g, b), s = mx ? (mx - Math.min(r, g, b)) / mx : 0;
+    const p = Math.pow(s * mx / 255, 1.5) + .002, [cr, cg, cb] = acceso(r, g, b, .6);
+    R[i] = cr * p; G[i] = cg * p; B[i] = cb * p; P[i] = p;
+  }
+  const [r2, g2, b2, p2] = [R, G, B, P].map(c => sfoca(c, w, h, 2));
+  return (x, y) => { const i = Math.min(h - 1, y | 0) * w + Math.min(w - 1, x | 0), p = p2[i], f = Math.min(1, p / .08);
+    return `rgb(${Math.round(r2[i] / p * f + 238 * (1 - f))},${Math.round(g2[i] / p * f + 240 * (1 - f))},${Math.round(b2[i] / p * f + 242 * (1 - f))})`; };
+}
+function disegnaTracciati(tr, w, h, spessore, colore) {
+  const c = tela(w, h), g = ctx2(c); g.lineCap = 'round'; g.lineJoin = 'round'; g.lineWidth = 1.1 + spessore * .5;
+  for (const p of tr) {
+    if (!colore) { g.strokeStyle = 'rgb(240,240,240)'; g.beginPath(); g.moveTo(p[0][0], p[0][1]); for (let i = 1; i < p.length; i++) g.lineTo(p[i][0], p[i][1]); g.stroke(); continue; }
+    for (let i = 1; i < p.length; i++) {   // a pezzi, ognuno col colore del punto in cui passa
+      g.strokeStyle = colore((p[i - 1][0] + p[i][0]) / 2, (p[i - 1][1] + p[i][1]) / 2);
+      g.beginPath(); g.moveTo(p[i - 1][0], p[i - 1][1]); g.lineTo(p[i][0], p[i][1]); g.stroke();
+    }
+  }
+  return c;
+}
+// alfa del disegno + via i pezzetti isolati lontani (scritte, firme): per centrare bene
+function alfaPulito(c, w, h) {
+  const d = ctx2(c).getImageData(0, 0, w, h).data, A = new Float32Array(w * h); for (let i = 0; i < w * h; i++) A[i] = d[i * 4 + 3] / 255;
+  const s = 4, W = Math.ceil(w / s), H = Math.ceil(h / s), M = new Uint8Array(W * H);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (A[y * w + x] > .25) M[((y / s) | 0) * W + ((x / s) | 0)] = 1;
+  const r = Math.max(2, Math.round(Math.max(W, H) * .02)), D = new Uint8Array(W * H);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (M[y * W + x]) for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) { const yy = y + dy, xx = x + dx; if (yy >= 0 && yy < H && xx >= 0 && xx < W) D[yy * W + xx] = 1; }
+  const L = new Int32Array(W * H), aree = [0]; let n = 0;
+  for (let i = 0; i < W * H; i++) if (D[i] && !L[i]) { n++; let a = 0; const st = [i]; L[i] = n; while (st.length) { const j = st.pop(); a++; const x = j % W;
+    for (const o of [x > 0 ? -1 : 0, x < W - 1 ? 1 : 0, -W, W]) { const k = j + o; if (o && k >= 0 && k < W * H && D[k] && !L[k]) { L[k] = n; st.push(k); } } } aree.push(a); }
+  const big = Math.max(...aree);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const l = L[((y / s) | 0) * W + ((x / s) | 0)]; if (!l || aree[l] < big * .06) A[y * w + x] = 0; }
+  return A;
+}
+
 // Mette il risultato in un quadrato LATO×LATO con il soggetto centrato (in base a dove ci sono i tratti)
 function centra(src, w, h, A, margine = .05) {
   let x0 = w, y0 = h, x1 = 0, y1 = 0;
@@ -103,11 +202,11 @@ function centra(src, w, h, A, margine = .05) {
  * Restituisce { linee, colori, scribble? } come canvas quadrati (sfondo trasparente).
  */
 export async function converti(src, opz = {}) {
-  const { dettaglio = .5, spessore = 2, metodo = 'auto', ritaglio = null, occhi = [], scribble = false, velatura = .3 } = opz;
+  const { dettaglio = .5, spessore = 2, metodo = 'auto', ritaglio = null, occhi = [], scribble = false, velatura = metodo === 'luce' ? .3 : 0 } = opz;
   const { w, h, rgb } = await prepara(src, ritaglio);
   const Y = luma(rgb, w, h), bg = coloreSfondo(rgb, w, h);
   const tratto = metodo === 'tratto' || (metodo === 'auto' && eLineArt(Y, rgb));
-  let A;
+  let A, vett = null;
   if (metodo === 'luce') {   // disegno a tratti chiari su fondo scuro (scribble): tengo i tratti così come sono
     const bl = .299 * bg[0] + .587 * bg[1] + .114 * bg[2];
     A = new Float32Array(w * h); for (let i = 0; i < w * h; i++) A[i] = Math.max(0, Math.min(1, (Y[i] - bl - 28) / 120));
@@ -115,16 +214,22 @@ export async function converti(src, opz = {}) {
   } else if (tratto) {   // disegno già a linee: prendo i tratti scuri così come sono
     A = new Float32Array(w * h); for (let i = 0; i < w * h; i++) A[i] = Math.max(0, Math.min(1, (200 - Y[i]) / 120));
     A = ingrossa(A, w, h, Math.max(0, spessore - 2));
-  } else {
-    const { E } = bordi(sfoca(Y, w, h, 1), w, h, dettaglio);
-    A = ingrossa(E, w, h, Math.max(0, Math.round(spessore) - 1));
-    A = sfoca(A, w, h, 0).map(v => Math.min(1, v * 1.15));   // bordo morbido (antialias)
+  } else {   // foto o illustrazione: linee nette come un disegno vettoriale
+    const tr = catene(bordiColore(rgb, Y, w, h, dettaglio), w, h, Math.round(w * .02)).map(p => liscia(p, w)).filter(p => p.length > 1);
+    vett = { mono: disegnaTracciati(tr, w, h, spessore, null), col: disegnaTracciati(tr, w, h, spessore, campoColore(rgb, w, h)) };
+    A = alfaPulito(vett.mono, w, h);
   }
   // occhi al neon: bagliore sopra al disegno
   const neon = (g) => occhi.forEach(o => { const x = o.x * w, y = o.y * h, r = (o.r || .02) * Math.max(w, h);
     const gr = g.createRadialGradient(x, y, 0, x, y, r * 3.2); gr.addColorStop(0, '#ffffff'); gr.addColorStop(.12, o.colore || '#39ff88'); gr.addColorStop(.4, (o.colore || '#39ff88') + '88'); gr.addColorStop(1, (o.colore || '#39ff88') + '00');
     g.globalCompositeOperation = 'lighter'; g.fillStyle = gr; g.beginPath(); g.arc(x, y, r * 3.2, 0, 7); g.fill(); g.globalCompositeOperation = 'source-over'; });
 
+  if (vett) {   // linee vettoriali: già disegnate, aggiungo gli occhi e centro
+    neon(ctx2(vett.mono)); neon(ctx2(vett.col));
+    const ris = { linee: centra(vett.mono, w, h, A), colori: centra(vett.col, w, h, A) };
+    if (scribble) ris.scribble = scribbleDa(rgb, Y, w, h, A, dettaglio, neon);
+    return ris;
+  }
   // versione a un colore: bianco + trasparenza (l'app la colora come vuoi tu)
   const mono = tela(w, h), gm = ctx2(mono), dm = gm.createImageData(w, h);
   for (let i = 0; i < w * h; i++) { dm.data[i * 4] = dm.data[i * 4 + 1] = dm.data[i * 4 + 2] = 240; dm.data[i * 4 + 3] = A[i] * 255; }
