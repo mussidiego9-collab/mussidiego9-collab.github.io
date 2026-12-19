@@ -1,5 +1,6 @@
 // Barbatos Atelier — Guida di montaggio: metodi, colori, step e anti-panico.
 // Tutto il sapere "da modellista" sta qui, separato dall'interfaccia.
+import { daCatalogo } from './catalogo.js';
 
 // Colori dell'armatura → con cosa fare il panel lining. I codici sono quelli dei prodotti che hai (o che ti mancano).
 export const COLORI = {
@@ -92,7 +93,7 @@ export const METODI = {
 };
 
 // "ABS" solo se è la plastica principale (scritta per prima): molti kit in PS hanno solo gli snodi in ABS.
-const ABS = k => /^\s*abs/i.test(k.materiale || '');
+const ABS = k => /^\s*abs/i.test(k.materiale || daCatalogo(k)?.materiale || '');
 export const giaMontato = k => ['montato', 'panel_lining', 'decal', 'top_coat'].includes(k.stato);
 
 export function consiglia(k) {

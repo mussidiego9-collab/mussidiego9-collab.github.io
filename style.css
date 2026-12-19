@@ -634,3 +634,11 @@ html.menu-aperto { overflow: hidden; }
   .hk-ctl { width: 100%; } .ordsel { flex: 1; justify-content: flex-end; } .ordsel select { max-width: none; flex: 1; }
   .fgr { grid-template-columns: 1fr; gap: 6px; }
 }
+
+/* v0.7.4 — scelta rapida dei colori del kit */
+.cpick { margin-top: 16px; }
+.cpk { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 14px; }
+.cpc { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 6px 12px 6px 8px; border-radius: 6px; border: 1px solid var(--line); background: var(--card); color: var(--ink2); font: inherit; font-size: 14px; cursor: pointer; transition: border-color .15s, color .15s, background .15s; }
+.cpc i { width: 22px; height: 22px; border-radius: 4px; background: var(--c); border: 1px solid rgba(255,255,255,.18); flex: none; }
+.cpc.on { border-color: var(--ink); color: var(--ink); background: var(--card2); }
+.cpc.on i { box-shadow: 0 0 0 2px var(--bg, #1c1d1f), 0 0 0 3px var(--ink); }

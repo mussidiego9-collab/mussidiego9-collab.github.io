@@ -1,6 +1,6 @@
 // Service worker: rende l'app installabile e utilizzabile anche senza internet.
-const VER = 'atelier-v7d';
-const BASE = ['/', '/index.html', '/app.js', '/guida.js', '/cloud.js', '/config.js', '/migrazioni.js', '/style.css', '/logo.svg', '/logo-grande.svg', '/menu.js', '/icone.js', '/chiedi.js', '/img/hero-linee.webp',
+const VER = 'atelier-v7e';
+const BASE = ['/', '/index.html', '/app.js', '/guida.js', '/cloud.js', '/config.js', '/migrazioni.js', '/style.css', '/logo.svg', '/logo-grande.svg', '/menu.js', '/icone.js', '/chiedi.js', '/catalogo.js', '/img/hero-linee.webp',
   '/manifest.json', '/icona-192-v7.png', '/icona-512-v7.png', '/vendor/supabase.js',
   '/fatture/fatture.html', '/fatture/fatture.js', '/fatture/fatture.css', '/fatture/estrai.mjs', '/fatture/parser.mjs', '/fatture/preprocess.mjs', '/fatture/righe-pdf.mjs'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(VER).then(c => c.addAll(BASE)).then(() => self.skipWaiting())); });

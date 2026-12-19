@@ -1,5 +1,6 @@
 // Barbatos Atelier — interfaccia. JavaScript semplice, nessuna libreria.
 import { CLOUD, esci, statoRete, sincronizzaOra } from './cloud.js';
+import { daCatalogo, TIPICA } from './catalogo.js';
 import { COLORI, PRODOTTI, CASA, METODI, FASI, ANTIPANICO, FIGURE, consiglia, passi, giaMontato } from './guida.js';
 import { icoSez, icoProdotto, iconaProdotto, icoOggetto } from './icone.js';
 import { aggiornaMenu } from './menu.js';
@@ -11,8 +12,10 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 const eur = n => (+n || 0).toLocaleString('it-IT', { style: 'currency', currency: 'EUR' });
 const money = (n, v) => v === 'EUR' ? eur(n) : `${(+n).toLocaleString('it-IT')} ${v === 'JPY' ? '¥' : esc(v)}`;
 const dataIt = d => d ? new Date(d + 'T12:00').toLocaleDateString('it-IT', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
-const APP_VER = '0.7.3';
+const APP_VER = '0.7.4';
 const NOVITA = [
+  'Colori del panel lining pronti appena aggiungi un kit (anche se è ancora in arrivo): MG Barbatos, HG Calibarn, Gurren Lagann, Lazengann e tanti altri kit famosi.',
+  'Nella scheda Colori della guida puoi correggere i colori del tuo kit con un tocco.',
   'Hangar con ricerca, filtri (stato, Bandai o third party, grado, scala) e ordinamento per data d\'acquisto, prezzo, nome o stato.',
   'Lettore fatture migliorato: legge le ricevute dei negozi online (es. MetaLife, Shop Pay) con articoli, spedizione e totale.',
   'Nuova icona dell\'app (la testa del Barbatos): sul telefono e sul PC arriva da sola, oppure reinstallando l\'app.',
@@ -416,8 +419,9 @@ function viewGuida(id) {
     <h2>Cosa ti serve per questo metodo</h2><div class="chips">${[...new Set(tutti.filter(p => p.fase === 'panel').flatMap(p => p.attrezzi).concat(metodo === 'marker' ? ['GM302', 'GM303', 'GM300'] : ['87133', '87131', 'X-20', 'ST-01']))].map(chip).join('')}</div>
     <div class="row" style="margin-top:22px"><button class="btn pri" data-tab="colori">Avanti: i colori →</button></div>`;
   } else if (TAB === 'colori') {
-    const parti = partiDi(k);
-    body = `<p class="lead">Per ogni parte dell'armatura, il colore con cui ripassare le linee usando <b>${esc(METODI[metodo].nome.toLowerCase())}</b>. ${k.parti?.length ? '' : 'Mappa generata dai colori principali: aggiungili nella scheda del kit per averla più precisa.'}</p>
+    const { parti, fonte } = fonteColori(k), scelti = new Set(parti.map(p => p.colore));
+    body = `<p class="lead">Per ogni parte dell'armatura, il colore con cui ripassare le linee usando <b>${esc(METODI[metodo].nome.toLowerCase())}</b>.</p>
+    <div class="note ${fonte === 'tipica' ? 'ipotesi' : ''}">${FONTE_TXT[fonte]}</div>
     <div class="ctab">${parti.map((p, n) => { const c = COLORI[p.colore] || COLORI.grigio; const cod = metodo === 'marker' ? c.marker : c.tamiya;
       const lineHex = cod ? { '87131': '#151515', '87133': '#5b5d61', '87140': '#4a2c1c', '87209': '#8a4b1f', GM301: '#151515', GM302: '#5b5d61', GM303: '#4a2c1c', GM311: '#1d2f6b', GM312: '#b35a17', GM313: '#4f4a30' }[cod] : null;
       return `<div class="crow brk" style="--i:${n}">
@@ -426,6 +430,10 @@ function viewGuida(id) {
         <div class="arrow">→</div>
         <div>${cod ? chip(cod) : `<span class="chip skip">— Salta, nessun panel lining</span>`}
           ${metodo === 'marker' && !c.marker && c.tamiya ? `<div class="muted small">Alternativa: Tamiya ${esc(PRODOTTI[c.tamiya].nome.replace('Tamiya Panel Line ', ''))} con la penna DSPIAE, solo su pezzi staccati.</div>` : ''}</div></div>`; }).join('')}</div>
+    <details class="mini cpick" ${fonte === 'tipica' ? 'open' : ''}><summary>${fonte === 'tipica' ? 'Scegli i colori del tuo kit' : 'I colori non corrispondono al tuo kit? Correggili'}</summary>
+      <p class="muted small">Tocca i colori che vedi sui runner (o sulla foto della scatola), poi salva. La tabella e la lista della spesa si aggiornano da sole.</p>
+      <div class="cpk">${Object.entries(COLORI).map(([key, c]) => `<button type="button" class="cpc ${scelti.has(key) ? 'on' : ''}" data-cpk="${key}" aria-pressed="${scelti.has(key)}" style="--c:${c.hex}"><i></i>${esc(c.nome)}</button>`).join('')}</div>
+      <div class="row"><button class="btn small pri" data-cpksalva="${esc(k.id)}">Salva i colori</button>${fonte === 'tuoi' ? `<button class="btn small" data-cpkauto="${esc(k.id)}">Torna ai colori automatici</button>` : ''}</div></details>
     <div class="note">Legenda: <span class="chip ok">✓</span> ce l'hai, <span class="chip wait">◷</span> ce l'hai ma è in arrivo, <span class="chip no">✕</span> ti manca (passa sopra col mouse per il consiglio), <span class="chip casa">⌂</span> cosa di casa.</div>
     <div class="row" style="margin-top:22px"><button class="btn pri" data-tab="step">Avanti: gli step →</button></div>`;
   } else if (TAB === 'step') {
@@ -460,8 +468,24 @@ async function salvaGuida(k, guida) {
   if (stato !== prima && statoIdx(stato) > statoIdx(prima)) toast(`Fase completata · ${STATI[statoIdx(stato)].nome}`, true);
 }
 
-const partiDi = k => k.parti?.length ? k.parti : (k.colori || '').toLowerCase().split(/[,;]+/).map(c => c.trim()).filter(Boolean)
-  .map(c => ({ parte: c, colore: Object.keys(COLORI).find(key => c.includes(key)) || 'grigio' }));
+// Colori del kit per il panel lining: prima quelli scelti da te, poi i "Colori principali" scritti nella scheda,
+// poi il catalogo dei kit noti, infine la mappa tipica di un Gundam. Così ogni kit ha la tabella appena entra nell'app.
+function fonteColori(k) {
+  if (k.parti?.length) return { parti: k.parti, fonte: 'tuoi' };
+  const scritti = (k.colori || '').toLowerCase().split(/[,;]+/).map(c => c.trim()).filter(Boolean);
+  if (scritti.length) return { parti: scritti.map(c => ({ parte: c, colore: Object.keys(COLORI).find(key => c.includes(key)) || 'grigio' })), fonte: 'scheda' };
+  const cat = daCatalogo(k);
+  if (cat) return { parti: cat.parti, fonte: 'catalogo' };
+  return { parti: TIPICA, fonte: 'tipica' };
+}
+const partiDi = k => fonteColori(k).parti;
+const PLUR = { bianco: 'bianche', grigio: 'grigie', antracite: 'grigio scuro', nero: 'nere', rosso: 'rosse', blu: 'blu', giallo: 'gialle', oro: 'dorate', oliva: 'grigio-brunastre', trasparente: 'trasparenti' };
+const FONTE_TXT = {
+  tuoi: 'Colori impostati per questo kit.',
+  scheda: 'Mappa generata dai "Colori principali" scritti nella scheda del kit.',
+  catalogo: 'Colori presi dal catalogo dei kit: sono quelli della scatola originale. Se il tuo kit ha qualche colore diverso, correggilo qui sotto.',
+  tipica: 'Questo kit non è ancora nel catalogo: ti mostro i colori tipici di un Gundam. Tocca qui sotto i colori che vedi sui runner per renderla precisa.',
+};
 
 // ---------- LISTA DELLA SPESA ----------
 const NEGOZI_LINK = [
@@ -484,7 +508,7 @@ function fabbisogno(kits) {
     }
     // i colori della tabella servono finché il panel lining non è finito
     if (passi(k, metodo).some(p => p.fase === 'panel' && !fatti.has(p.id)))
-      for (const parte of partiDi(k)) { const c = COLORI[parte.colore] || COLORI.grigio, cod = metodo === 'marker' ? c.marker : c.tamiya; if (!cod) continue;
+      for (const parte of (fonteColori(k).fonte === 'tipica' ? [] : partiDi(k))) { const c = COLORI[parte.colore] || COLORI.grigio, cod = metodo === 'marker' ? c.marker : c.tamiya; if (!cod) continue;
         if (!mappa.has(cod)) mappa.set(cod, { chiave: cod, usi: [] });
         mappa.get(cod).usi.push({ kit: k.nome, kid: k.id, step: parte.parte, fase: 'Panel lining (' + parte.parte.toLowerCase() + ')' }); }
   }
@@ -837,13 +861,26 @@ function render(anim = true) {
 
 document.addEventListener('click', async e => {
   if (e.target.id === 'drawer') return closeDrawer();
-  const t = e.target.closest('[data-hkf],[data-hkapri],[data-hkreset],[data-scegliev],[data-evidenza],[data-chiedikit],[data-chiedi],[data-destab],[data-desapri],[data-desnuovo],[data-desmod],[data-desdel],[data-desaggiorna],[data-offdel],[data-cercafoto],[data-inquadra],[data-account],[data-fab],[data-syncora],[data-qta],[data-editprod],[data-addlista],[data-installa],[data-esci],[data-esporta],[data-spesakit],[data-comprato],[data-ricomprato],[data-delvoce],[data-telefono],[data-addprod],[data-kit],[data-add],[data-close],[data-liv],[data-consegnato],[data-inarrivo],[data-tab],[data-metodo],[data-passo],[data-stop]');
+  const t = e.target.closest('[data-cpk],[data-cpksalva],[data-cpkauto],[data-hkf],[data-hkapri],[data-hkreset],[data-scegliev],[data-evidenza],[data-chiedikit],[data-chiedi],[data-destab],[data-desapri],[data-desnuovo],[data-desmod],[data-desdel],[data-desaggiorna],[data-offdel],[data-cercafoto],[data-inquadra],[data-account],[data-fab],[data-syncora],[data-qta],[data-editprod],[data-addlista],[data-installa],[data-esci],[data-esporta],[data-spesakit],[data-comprato],[data-ricomprato],[data-delvoce],[data-telefono],[data-addprod],[data-kit],[data-add],[data-close],[data-liv],[data-consegnato],[data-inarrivo],[data-tab],[data-metodo],[data-passo],[data-stop]');
   if (!t) return;
   if ('stop' in t.dataset) return; // link dentro una card
   try {
     if (t.dataset.cercafoto) { e.stopPropagation(); return openFotoCerca(t.dataset.cercafoto); }
     if (t.dataset.inquadra) return openInquadra(t.dataset.inquadra);
     if ('account' in t.dataset) { e.preventDefault(); return openTelefono(); }
+    if (t.dataset.cpk) { const on = t.classList.toggle('on'); t.setAttribute('aria-pressed', on); return; }
+    if (t.dataset.cpksalva || t.dataset.cpkauto) {
+      const k = DB.kit.find(x => x.id === (t.dataset.cpksalva || t.dataset.cpkauto)); if (!k) return;
+      let parti = [];
+      if (t.dataset.cpksalva) {
+        const scelti = $$('.cpc.on', t.closest('.cpick')).map(b => b.dataset.cpk);
+        if (!scelti.length) return toast('Scegli almeno un colore');
+        const prima = fonteColori(k).parti;
+        parti = scelti.flatMap(key => { const p = prima.filter(x => x.colore === key); return p.length ? p : [{ parte: 'Parti ' + PLUR[key], colore: key }]; });
+      }
+      const y = scrollY; await api('kit/' + k.id, { method: 'PATCH', body: { parti } }); await reload(); render(false); scrollTo(0, y);
+      return toast(parti.length ? 'Colori salvati' : 'Torno ai colori automatici');
+    }
     if (t.dataset.hkf) { HK[t.dataset.hkf] = t.dataset.v; const y = scrollY; render(false); scrollTo(0, y); return; }
     if ('hkapri' in t.dataset) { HK.aperto = !HK.aperto; $('#hkfiltri')?.classList.toggle('chiusi', !HK.aperto); t.setAttribute('aria-expanded', HK.aperto); return; }
     if ('hkreset' in t.dataset) { Object.assign(HK, { q: '', stato: '', marca: '', grado: '', scala: '' }); return render(false); }
