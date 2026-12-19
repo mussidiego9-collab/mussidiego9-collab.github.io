@@ -122,7 +122,7 @@ export function pulisci(x = {}) {
   const tue = Array.isArray(h.galleria) ? h.galleria : [];
   if (h.sfondo && !tue.some(g => g.url === h.sfondo)) tue.push({ id: 'mio1', nome: 'La tua immagine', url: h.sfondo });   // dalla v0.8
   const galleria = [...DISEGNI_BASE.map(b => pulisciDisegno(tue.find(g => g.id === b.id) || {}, b)),
-    ...tue.filter(g => !DISEGNI_BASE.some(b => b.id === g.id)).map(g => pulisciDisegno(g)).filter(g => g.id && g.url).slice(0, 250)];
+    ...tue.filter(g => !DISEGNI_BASE.some(b => b.id === g.id)).map(g => pulisciDisegno(g)).filter(g => g.id && g.url).slice(-250)]   // piena: restano i più recenti (i nuovi non si perdono);
   let disegno = h.disegno === 'mio' ? (galleria.find(g => g.url === h.sfondo)?.id || 'rx78') : h.disegno;
   if (!(disegno === 'nessuno' || galleria.some(g => g.id === disegno))) disegno = DEF.home.disegno;
   return {

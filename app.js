@@ -16,8 +16,9 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 const eur = n => (+n || 0).toLocaleString('it-IT', { style: 'currency', currency: 'EUR' });
 const money = (n, v) => v === 'EUR' ? eur(n) : `${(+n).toLocaleString('it-IT')} ${v === 'JPY' ? '¥' : esc(v)}`;
 const dataIt = d => d ? new Date(d + 'T12:00').toLocaleDateString('it-IT', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
-const APP_VER = '0.11.1';
+const APP_VER = '0.11.2';
 const NOVITA = [
+  'Corretti i disegni doppi: le immagini che sono già disegni (sfondo trasparente, come quelle dei pacchetti) entrano nella galleria così come sono, senza essere ritrasformate. La cartella di un pacchetto estratto non viene più ritrasformata, e con la galleria piena restano sempre i disegni più nuovi.',
   'Foto trasformate in disegni con linee nette, come un disegno vettoriale: solo i contorni dei pezzi, nei loro colori, senza zone piene. Vale anche per le foto che carichi tu e per la cartella collegata, e ogni disegno si centra da solo ignorando scritte e firme.',
   'Set pronti ispirati alle serie (Tekkadan, Federazione, Zeon, Celestial Being, Shuffle Alliance, Cosmic Era, Mercurio, Destroy Mode, Newtype): un tocco e cambiano tema, colori, scrittura, fondale e suoni. Poi personalizzi tutto tu.',
   'Più temi e colori ispirati alle serie, e un colore principale che scegli tu con la tavolozza. Il disegno della Home e il fondale possono avere un colore tutto loro, anche in Progetto tecnico.',
@@ -1005,6 +1006,22 @@ function rinfrescaSotto() { clearTimeout(rinfrescaSotto.t); rinfrescaSotto.t = s
 // Carica un disegno (Blob/File) nello spazio online e restituisce l'indirizzo
 const comeDataUrl = b => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = no; r.readAsDataURL(b); });
 async function caricaDisegno(blob) { const { url } = await api('impostazioni/immagine', { method: 'POST', body: { dataUrl: await comeDataUrl(blob), tipo: 'home' } }); return url; }
+// Un'immagine con lo sfondo trasparente è già un disegno (ad esempio dai pacchetti): la aggiungo così com'è, senza ritrasformarla
+async function giaDisegno(f) {
+  try {
+    const bm = await createImageBitmap(f), s = Math.min(1, 160 / Math.max(bm.width, bm.height));
+    const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(bm.width * s)); c.height = Math.max(1, Math.round(bm.height * s));
+    const x = c.getContext('2d'); x.drawImage(bm, 0, 0, c.width, c.height); const d = x.getImageData(0, 0, c.width, c.height).data;
+    let tr = 0, op = 0, col = 0;
+    for (let i = 0; i < d.length; i += 4) { if (d[i + 3] < 16) { tr++; continue; } op++; if (Math.max(d[i], d[i + 1], d[i + 2]) - Math.min(d[i], d[i + 1], d[i + 2]) > 60) col++; }
+    return tr / (d.length / 4) < .3 ? null : { colori: col / Math.max(1, op) > .08 };
+  } catch { return null; }
+}
+async function comeWebp(f) {
+  if (f.type === 'image/webp') return f;
+  const bm = await createImageBitmap(f), c = document.createElement('canvas'); c.width = bm.width; c.height = bm.height; c.getContext('2d').drawImage(bm, 0, 0);
+  return new Promise(ok => c.toBlob(ok, 'image/webp', .92));
+}
 const nomeDaFile = f => { const n = String(f.name || '').replace(/\.[a-z0-9]+$/i, '').replace(/[_-]+/g, ' ').replace(/#/g, '').trim();
   return !n || /^(img|image|immagine|screenshot|pxl|dsc|photo|foto|whatsapp|download|\d)|^[0-9a-f]{8}\b/i.test(n) ? 'Disegno ' + (imp().home.galleria.length - 1) : n.slice(0, 40); };
 const conSuffisso = (nome, suff) => suff ? nome.slice(0, 40 - suff.length) + suff : nome;
@@ -1033,7 +1050,17 @@ async function openHeroImg(files) {
   files = [...files];
   if (files.some(f => /\.zip$/i.test(f.name))) { try { files = (await Promise.all(files.map(f => /\.zip$/i.test(f.name) ? apriZip(f) : [f]))).flat(); } catch { return toast('Non riesco ad aprire lo zip'); } }
   if (files.some(f => /\.json$/i.test(f.name))) return importaPacchetto(files);
-  const coda = files.filter(f => f && /^image\//.test(f.type || 'image/')); if (!coda.length) return;
+  let coda = files.filter(f => f && /^image\//.test(f.type || 'image/')); if (!coda.length) return;
+  const pronti = [];
+  for (const f of coda) { const g = await giaDisegno(f); if (g) pronti.push([f, g]); }
+  if (pronti.length) {
+    toast(`Aggiungo ${pronti.length} disegni già pronti…`);
+    const nuovi = [];
+    for (const [f, g] of pronti) { try { nuovi.push({ id: 'mio' + Date.now().toString(36) + nuovi.length, nome: nomeDaFile(f), url: await caricaDisegno(await comeWebp(f)), entrata: 'nessuna', effetto: 'nessuno', ...(g.colori ? { colori: true } : {}) }); } catch {} }
+    if (nuovi.length) { salvaImp({ home: { galleria: [...imp().home.galleria, ...nuovi] } }); suona('conferma'); toast(`${nuovi.length} disegni già pronti aggiunti così come sono`, true); }
+    coda = coda.filter(f => !pronti.some(([p]) => p === f));
+    if (!coda.length) return render(false);
+  }
   const { converti, inWebp } = await import('./convertitore.js');
   const scelte = { linee: true, colori: true, scribble: false };
   let i = 0, aggiunti = 0;
@@ -1087,8 +1114,8 @@ async function importaPacchetto(files) {
   let P; try { P = JSON.parse(await files.find(f => /\.json$/i.test(f.name)).text()); } catch { return toast('Il file galleria.json non si legge'); }
   const perNome = n => files.find(f => f.name.normalize() === String(n).normalize());
   const voci = (P.disegni || []).filter(d => perNome(d.file)), H = imp().home;
-  const chiavi = new Set(voci.map(d => d.chiave).filter(Boolean)), vecchiNomi = new Set((P.rimuovi || []).map(String));
-  const daTogliere = (g, caricate) => !g.base && ((g.chiave && caricate.has(g.chiave)) || (!g.chiave && vecchiNomi.has(g.nome)) || (P.sostituisci && (g.chiave || '').startsWith('pk-') && !chiavi.has(g.chiave)));
+  const chiavi = new Set(voci.map(d => d.chiave).filter(Boolean)), vecchiNomi = new Set((P.rimuovi || []).map(String)), viaChiavi = new Set((P.via_chiavi || []).map(String));
+  const daTogliere = (g, caricate) => !g.base && ((g.chiave && caricate.has(g.chiave)) || (g.chiave && viaChiavi.has(g.chiave)) || (!g.chiave && vecchiNomi.has(g.nome)) || (P.sostituisci && (g.chiave || '').startsWith('pk-') && !chiavi.has(g.chiave)));
   const stimaTolti = H.galleria.filter(g => daTogliere(g, chiavi)).length;
   const restano = new Set(H.galleria.filter(g => !daTogliere(g, chiavi)).map(g => g.nome));
   const nuove = voci.filter(d => d.chiave || !restano.has(d.nome));
@@ -1137,6 +1164,7 @@ const visteCartella = () => { try { return new Set(JSON.parse(localStorage.getIt
 const segnaViste = s => { try { localStorage.setItem(VISTE, JSON.stringify([...s].slice(-3000))); } catch {} };
 const chiaveFile = f => { let h = 2166136261; for (const ch of `${f.name}|${f.size}|${f.lastModified}`) h = Math.imul(h ^ ch.charCodeAt(0), 16777619); return 'cart-' + (h >>> 0).toString(36); };
 const chiaviGalleria = () => new Set(imp().home.galleria.map(g => (g.chiave || '').replace(/-colori$/, '')).filter(Boolean));
+const ePacchetto = async h => { try { await h.getFileHandle('galleria.json'); return true; } catch { return false; } };
 async function immaginiCartella(h) {
   const out = [];
   for await (const [nome, e] of h.entries()) if (e.kind === 'file' && /\.(jpe?g|png|webp|avif|bmp|gif)$/i.test(nome)) out.push(await e.getFile());
@@ -1162,6 +1190,7 @@ async function cartellaCollega() {
   CARTELLA.handle = h; CARTELLA.stato = ''; try { await idbCartella('put', h); } catch {}
   aggiornaCartellaUI();
   let files = []; try { files = await immaginiCartella(h); } catch {}
+  if (await ePacchetto(h)) { const v = visteCartella(); files.forEach(f => v.add(chiaveFile(f))); segnaViste(v); CARTELLA.stato = 'Questa cartella è un pacchetto di disegni pronti: lo importi da "Aggiungi immagini" scegliendo il suo .zip o il galleria.json.'; aggiornaCartellaUI(); return toast('Questa è la cartella di un pacchetto: i suoi disegni non li ritrasformo', true); }
   const viste = visteCartella(), fatte = chiaviGalleria(), nuove = files.filter(f => !viste.has(chiaveFile(f)) && !fatte.has(chiaveFile(f)));
   if (!nuove.length) return toast(`Cartella "${h.name}" collegata`);
   openDrawer(`<button class="btn small x" data-close>Chiudi ✕</button><div class="code">GALLERIA · CARTELLA</div><h1><b>Cartella collegata</b></h1>
@@ -1188,6 +1217,7 @@ async function cartellaControlla({ chiedi = false, zitto = false } = {}) {
   if (perm !== 'granted') { if (zitto) bannerCartella(); else toast('Serve il permesso per leggere la cartella'); return; }
   $('.cart-banner')?.remove();
   let files; try { files = await immaginiCartella(h); } catch { if (!zitto) toast('Non riesco a leggere la cartella: prova a ricollegarla'); return; }
+  if (await ePacchetto(h)) { CARTELLA.stato = 'Questa cartella è un pacchetto di disegni pronti: non la ritrasformo. Importalo da "Aggiungi immagini".'; aggiornaCartellaUI(); if (!zitto) toast(CARTELLA.stato); return; }
   const viste = visteCartella(), fatte = chiaviGalleria(), ora = new Date().toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' });
   const nuove = files.filter(f => { const k = chiaveFile(f); return !viste.has(k) && !fatte.has(k); });
   if (!nuove.length) { CARTELLA.stato = `Ultimo controllo alle ${ora}: nessuna immagine nuova.`; aggiornaCartellaUI(); if (!zitto) toast('Nessuna immagine nuova nella cartella'); return; }
@@ -1197,6 +1227,11 @@ async function cartellaControlla({ chiedi = false, zitto = false } = {}) {
   for (const [i, f] of nuove.entries()) {
     const k = chiaveFile(f), id = 'mio' + Date.now().toString(36) + i, nome = nomeDaFile(f), base = { entrata: 'nessuna', effetto: 'nessuno' };
     toast(`📁 Cartella: trasformo ${i + 1} di ${nuove.length} · ${nome}`);
+    const pronto = await giaDisegno(f);
+    if (pronto) {   // è già un disegno: lo aggiungo così com'è (una sola versione)
+      try { aggiunte.push({ ...base, id, nome, url: await caricaDisegno(await comeWebp(f)), chiave: k, ...(pronto.colori ? { colori: true } : {}) }); viste.add(k); segnaViste(viste); } catch (e) { errore = e; break; }
+      continue;
+    }
     let r; try { r = await converti(f, { dettaglio: .5, spessore: 2 }); } catch { viste.add(k); segnaViste(viste); continue; }   // immagine che non si legge: non la riprovo
     try {
       const u1 = await caricaDisegno(await inWebp(r.linee)), u2 = await caricaDisegno(await inWebp(r.colori));
@@ -1206,9 +1241,10 @@ async function cartellaControlla({ chiedi = false, zitto = false } = {}) {
   }
   if (aggiunte.length) salvaImp({ home: { galleria: [...imp().home.galleria, ...aggiunte] } });
   CARTELLA.lavoro = false;
-  CARTELLA.stato = `Ultimo controllo alle ${ora}: ${aggiunte.length / 2} immagini nuove trasformate.`;
+  const nImm = new Set(aggiunte.map(a => a.chiave.replace(/-colori$/, ''))).size;
+  CARTELLA.stato = `Ultimo controllo alle ${ora}: ${nImm} immagini nuove trasformate.`;
   if (errore) { suona('errore'); toast(`Cartella: mi sono fermato (${errore.message}). Riprovo alla prossima apertura.`, true); }
-  else if (aggiunte.length) { suona('conferma'); toast(`📁 ${aggiunte.length / 2} immagini nuove dalla cartella sono ora disegni nella galleria`, true); }
+  else if (aggiunte.length) { suona('conferma'); toast(`📁 ${nImm} immagini nuove dalla cartella sono ora disegni nella galleria`, true); }
   if (/^#\/impostazioni/.test(location.hash)) rinfrescaSotto(); else aggiornaCartellaUI();
 }
 // Immagine del pulsante Account: ritaglio quadrato al centro, 192 px, PNG (tiene la trasparenza)
