@@ -1,0 +1,186 @@
+// Barbatos Atelier — Convertitore: trasforma una foto in disegno per la Home.
+// Tutto nel browser, nessun servizio esterno. Produce sempre un quadrato con il soggetto al centro,
+// così ogni disegno si centra da solo nella Home.
+//  - "linee": contorni sottili (metodo Canny: bordi assottigliati a 1 pixel + soglia doppia), poi ispessiti a piacere
+//  - "colori": le stesse linee con i colori originali, più una velatura dei colori forti (ali, aureole, occhi)
+//  - "scribble": tanti tratti corti a mano libera che seguono le forme
+//  - occhi al neon: punti luminosi aggiunti dove dici tu
+
+const LATO = 1000;           // lato del quadrato finale
+const LAVORO = 900;          // dimensione di lavoro (le immagini piccole vengono ingrandite)
+
+function tela(w, h) { const c = typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(w, h) : Object.assign(document.createElement('canvas'), { width: w, height: h }); return c; }
+const ctx2 = c => c.getContext('2d', { willReadFrequently: true });
+
+// carica e ritaglia (ritaglio in frazioni 0..1: [x0, y0, x1, y1])
+async function prepara(src, ritaglio) {
+  const img = src instanceof Blob ? await createImageBitmap(src) : src;
+  const [x0, y0, x1, y1] = ritaglio || [0, 0, 1, 1];
+  const sx = img.width * x0, sy = img.height * y0, sw = img.width * (x1 - x0), sh = img.height * (y1 - y0);
+  const sc = LAVORO / Math.max(sw, sh), w = Math.round(sw * sc), h = Math.round(sh * sc);
+  const c = tela(w, h), g = ctx2(c); g.imageSmoothingQuality = 'high'; g.drawImage(img, sx, sy, sw, sh, 0, 0, w, h);
+  return { c, w, h, rgb: g.getImageData(0, 0, w, h).data };
+}
+
+function sfoca(Y, w, h, r) {   // sfocatura a scatola, 3 passate ≈ gaussiana
+  let a = Float32Array.from(Y), b = new Float32Array(w * h);
+  for (let p = 0; p < 3; p++) {
+    for (let y = 0; y < h; y++) { let s = 0; const o = y * w; for (let x = -r; x <= r; x++) s += a[o + Math.min(w - 1, Math.max(0, x))];
+      for (let x = 0; x < w; x++) { b[o + x] = s / (2 * r + 1); s += a[o + Math.min(w - 1, x + r + 1)] - a[o + Math.max(0, x - r)]; } }
+    for (let x = 0; x < w; x++) { let s = 0; for (let y = -r; y <= r; y++) s += b[Math.min(h - 1, Math.max(0, y)) * w + x];
+      for (let y = 0; y < h; y++) { a[y * w + x] = s / (2 * r + 1); s += b[Math.min(h - 1, y + r + 1) * w + x] - b[Math.max(0, y - r) * w + x]; } }
+  }
+  return a;
+}
+
+// colore di sfondo: mediana dei pixel sul bordo dell'immagine
+function coloreSfondo(rgb, w, h) {
+  const v = [[], [], []];
+  for (let x = 0; x < w; x += 3) for (const y of [0, 1, h - 2, h - 1]) { const i = (y * w + x) * 4; v[0].push(rgb[i]); v[1].push(rgb[i + 1]); v[2].push(rgb[i + 2]); }
+  for (let y = 0; y < h; y += 3) for (const x of [0, 1, w - 2, w - 1]) { const i = (y * w + x) * 4; v[0].push(rgb[i]); v[1].push(rgb[i + 1]); v[2].push(rgb[i + 2]); }
+  return v.map(a => a.sort((p, q) => p - q)[a.length >> 1]);
+}
+
+// Bordi alla Canny: restituisce forza (0..1) dei bordi sottili e la direzione del gradiente
+function bordi(Y, w, h, dettaglio) {
+  const G = new Float32Array(w * h), D = new Float32Array(w * h);
+  for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) {
+    const i = y * w + x;
+    const gx = -Y[i - w - 1] - 2 * Y[i - 1] - Y[i + w - 1] + Y[i - w + 1] + 2 * Y[i + 1] + Y[i + w + 1];
+    const gy = -Y[i - w - 1] - 2 * Y[i - w] - Y[i - w + 1] + Y[i + w - 1] + 2 * Y[i + w] + Y[i + w + 1];
+    G[i] = Math.hypot(gx, gy); D[i] = Math.atan2(gy, gx);
+  }
+  // assottiglio: tengo solo i massimi lungo la direzione del gradiente
+  const N = new Float32Array(w * h);
+  for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) {
+    const i = y * w + x, a = ((D[i] * 180 / Math.PI) + 180) % 180;
+    const [o1, o2] = a < 22.5 || a >= 157.5 ? [-1, 1] : a < 67.5 ? [-w - 1, w + 1] : a < 112.5 ? [-w, w] : [-w + 1, w - 1];
+    if (G[i] >= G[i + o1] && G[i] >= G[i + o2]) N[i] = G[i];
+  }
+  // soglia doppia sulla distribuzione: più dettaglio = soglie più basse
+  const camp = []; for (let i = 0; i < N.length; i += 5) if (N[i] > 0) camp.push(N[i]); camp.sort((p, q) => p - q);
+  const alta = camp[Math.floor(camp.length * (.93 - dettaglio * .28))] || 1, bassa = alta * .45;
+  const E = new Float32Array(w * h), pila = [];
+  for (let i = 0; i < N.length; i++) if (N[i] >= alta) { E[i] = 1; pila.push(i); }
+  while (pila.length) { const i = pila.pop(); for (const o of [-1, 1, -w, w, -w - 1, -w + 1, w - 1, w + 1]) { const j = i + o; if (j > 0 && j < N.length && !E[j] && N[j] >= bassa) { E[j] = Math.min(1, .55 + N[j] / alta * .45); pila.push(j); } } }
+  return { E, D, G };
+}
+
+function luma(rgb, w, h) { const Y = new Float32Array(w * h); for (let i = 0; i < w * h; i++) Y[i] = .299 * rgb[i * 4] + .587 * rgb[i * 4 + 1] + .114 * rgb[i * 4 + 2]; return Y; }
+
+// riconosce un disegno già a linee (fondo chiaro, tratti scuri)
+function eLineArt(Y, rgb) { let chiari = 0, scuri = 0, colorati = 0; for (let i = 0; i < Y.length; i += 7) { if (Y[i] > 225) chiari++; else if (Y[i] < 90) scuri++; const r = rgb[i * 4], g = rgb[i * 4 + 1], b = rgb[i * 4 + 2], mx = Math.max(r, g, b); if (mx > 60 && (mx - Math.min(r, g, b)) / mx > .35) colorati++; } const n = Y.length / 7; return chiari / n > .55 && scuri / n < .2 && colorati / n < .06; }
+
+// colore "acceso" di un pixel (più saturo e luminoso, per leggersi su fondo scuro)
+function acceso(r, g, b, min = .62) {
+  const mx = Math.max(r, g, b) / 255, mn = Math.min(r, g, b) / 255, l = (mx + mn) / 2, d = mx - mn;
+  if (d < .08) { const v = Math.max(min, l) * 255; return [v, v, v]; }
+  let hh = mx === r / 255 ? ((g - b) / 255 / d) % 6 : mx === g / 255 ? (b - r) / 255 / d + 2 : (r - g) / 255 / d + 4; hh *= 60; if (hh < 0) hh += 360;
+  const s = Math.min(1, d / (1 - Math.abs(2 * l - 1) + 1e-6) * 1.15), L = Math.max(min, Math.min(.78, l));
+  const C = (1 - Math.abs(2 * L - 1)) * s, X = C * (1 - Math.abs((hh / 60) % 2 - 1)), m = L - C / 2;
+  const [rr, gg, bb] = hh < 60 ? [C, X, 0] : hh < 120 ? [X, C, 0] : hh < 180 ? [0, C, X] : hh < 240 ? [0, X, C] : hh < 300 ? [X, 0, C] : [C, 0, X];
+  return [(rr + m) * 255, (gg + m) * 255, (bb + m) * 255];
+}
+
+function ingrossa(A, w, h, volte) {
+  for (let k = 0; k < volte; k++) { const B = new Float32Array(A); for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) { const i = y * w + x; B[i] = Math.max(A[i], A[i - 1], A[i + 1], A[i - w], A[i + w]); } A = B; }
+  return A;
+}
+
+// Mette il risultato in un quadrato LATO×LATO con il soggetto centrato (in base a dove ci sono i tratti)
+function centra(src, w, h, A, margine = .05) {
+  let x0 = w, y0 = h, x1 = 0, y1 = 0;
+  for (let y = 0; y < h; y += 2) for (let x = 0; x < w; x += 2) if (A[y * w + x] > .25) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+  if (x1 <= x0) { x0 = 0; y0 = 0; x1 = w; y1 = h; }
+  const bw = x1 - x0 + 1, bh = y1 - y0 + 1, sc = LATO * (1 - 2 * margine) / Math.max(bw, bh);
+  const out = tela(LATO, LATO), g = ctx2(out); g.imageSmoothingQuality = 'high';
+  g.drawImage(src, x0, y0, bw, bh, (LATO - bw * sc) / 2, (LATO - bh * sc) / 2, bw * sc, bh * sc);
+  return out;
+}
+
+/**
+ * Converte un'immagine. opz: { dettaglio .5, spessore 2, metodo 'auto'|'bordi'|'tratto', ritaglio, occhi: [{x,y,r,colore}] (frazioni dell'immagine ritagliata) }
+ * Restituisce { linee, colori, scribble? } come canvas quadrati (sfondo trasparente).
+ */
+export async function converti(src, opz = {}) {
+  const { dettaglio = .5, spessore = 2, metodo = 'auto', ritaglio = null, occhi = [], scribble = false, velatura = .3 } = opz;
+  const { w, h, rgb } = await prepara(src, ritaglio);
+  const Y = luma(rgb, w, h), bg = coloreSfondo(rgb, w, h);
+  const tratto = metodo === 'tratto' || (metodo === 'auto' && eLineArt(Y, rgb));
+  let A;
+  if (metodo === 'luce') {   // disegno a tratti chiari su fondo scuro (scribble): tengo i tratti così come sono
+    const bl = .299 * bg[0] + .587 * bg[1] + .114 * bg[2];
+    A = new Float32Array(w * h); for (let i = 0; i < w * h; i++) A[i] = Math.max(0, Math.min(1, (Y[i] - bl - 28) / 120));
+    A = ingrossa(A, w, h, Math.max(0, spessore - 2));
+  } else if (tratto) {   // disegno già a linee: prendo i tratti scuri così come sono
+    A = new Float32Array(w * h); for (let i = 0; i < w * h; i++) A[i] = Math.max(0, Math.min(1, (200 - Y[i]) / 120));
+    A = ingrossa(A, w, h, Math.max(0, spessore - 2));
+  } else {
+    const { E } = bordi(sfoca(Y, w, h, 1), w, h, dettaglio);
+    A = ingrossa(E, w, h, Math.max(0, Math.round(spessore) - 1));
+    A = sfoca(A, w, h, 0).map(v => Math.min(1, v * 1.15));   // bordo morbido (antialias)
+  }
+  // occhi al neon: bagliore sopra al disegno
+  const neon = (g) => occhi.forEach(o => { const x = o.x * w, y = o.y * h, r = (o.r || .02) * Math.max(w, h);
+    const gr = g.createRadialGradient(x, y, 0, x, y, r * 3.2); gr.addColorStop(0, '#ffffff'); gr.addColorStop(.12, o.colore || '#39ff88'); gr.addColorStop(.4, (o.colore || '#39ff88') + '88'); gr.addColorStop(1, (o.colore || '#39ff88') + '00');
+    g.globalCompositeOperation = 'lighter'; g.fillStyle = gr; g.beginPath(); g.arc(x, y, r * 3.2, 0, 7); g.fill(); g.globalCompositeOperation = 'source-over'; });
+
+  // versione a un colore: bianco + trasparenza (l'app la colora come vuoi tu)
+  const mono = tela(w, h), gm = ctx2(mono), dm = gm.createImageData(w, h);
+  for (let i = 0; i < w * h; i++) { dm.data[i * 4] = dm.data[i * 4 + 1] = dm.data[i * 4 + 2] = 240; dm.data[i * 4 + 3] = A[i] * 255; }
+  gm.putImageData(dm, 0, 0); neon(gm);
+
+  // versione con i colori originali: linee colorate + velatura dei colori forti (non dello sfondo)
+  const col = tela(w, h), gc = ctx2(col), dc = gc.createImageData(w, h);
+  for (let i = 0; i < w * h; i++) {
+    const r = rgb[i * 4], g = rgb[i * 4 + 1], b = rgb[i * 4 + 2];
+    const mx = Math.max(r, g, b), mn = Math.min(r, g, b), sat = mx ? (mx - mn) / mx : 0, val = mx / 255;
+    const lontano = Math.min(1, Math.hypot(r - bg[0], g - bg[1], b - bg[2]) / 90);
+    const vel = velatura * Math.max(0, sat - .25) / .75 * Math.min(1, val * 1.4) * lontano;
+    const [cr, cg, cb] = acceso(r, g, b, tratto ? .7 : .6), a = Math.max(A[i], vel);
+    dc.data[i * 4] = cr; dc.data[i * 4 + 1] = cg; dc.data[i * 4 + 2] = cb; dc.data[i * 4 + 3] = a * 255;
+  }
+  gc.putImageData(dc, 0, 0); neon(gc);
+
+  const ris = { linee: centra(mono, w, h, A), colori: centra(col, w, h, A) };
+  if (scribble) ris.scribble = scribbleDa(rgb, Y, w, h, A, dettaglio, neon);
+  return ris;
+}
+
+// Stile scribble: ripasso i contorni con tanti tratti corti e un po' storti (come uno schizzo a penna),
+// più qualche filo lungo libero. Segue i bordi puliti, così il soggetto resta riconoscibile.
+function scribbleDa(rgb, Y, w, h, A, dettaglio, neon) {
+  const { E, D } = bordi(sfoca(Y, w, h, 1), w, h, Math.min(1, dettaglio + .1));
+  const c = tela(w, h), g = ctx2(c); g.lineCap = 'round';
+  let seme = 7; const caso = () => (seme = (seme * 16807) % 2147483647) / 2147483647;
+  const punti = []; for (let i = 0; i < E.length; i++) if (E[i] > .3) punti.push(i);
+  for (let pass = 0; pass < 3; pass++) {
+    for (const i of punti) {
+      if (caso() > .16) continue;
+      const x = i % w, y = (i / w) | 0, ang = D[i] + Math.PI / 2 + (caso() - .5) * .45, L = 8 + caso() * 20;
+      const ox = (caso() - .5) * 3.5, oy = (caso() - .5) * 3.5;
+      g.strokeStyle = `rgba(240,240,238,${(.35 + caso() * .5).toFixed(2)})`; g.lineWidth = .6 + caso() * 1;
+      g.beginPath(); g.moveTo(x + ox - Math.cos(ang) * L / 2, y + oy - Math.sin(ang) * L / 2);
+      g.quadraticCurveTo(x + ox + (caso() - .5) * 5, y + oy + (caso() - .5) * 5, x + ox + Math.cos(ang) * L / 2, y + oy + Math.sin(ang) * L / 2); g.stroke();
+    }
+  }
+  // tratteggio leggero nelle zone scure del soggetto
+  const bl = Y.reduce((s, v) => s + v, 0) / Y.length;
+  for (let k = 0; k < w * h * .004; k++) {
+    const x = caso() * w, y = caso() * h, i = (y | 0) * w + (x | 0); if (Y[i] > bl * .7 || A[i] > .2 || caso() > .5) continue;
+    g.strokeStyle = 'rgba(240,240,238,.16)'; g.lineWidth = .6; g.beginPath(); g.moveTo(x - 6, y + 6); g.lineTo(x + 6, y - 6); g.stroke();
+  }
+  for (let k = 0; k < 18; k++) {
+    let x = w * (.2 + caso() * .6), y = h * (.2 + caso() * .6); g.strokeStyle = `rgba(235,235,235,${(.1 + caso() * .18).toFixed(2)})`; g.lineWidth = .6; g.beginPath(); g.moveTo(x, y);
+    for (let st = 0; st < 5; st++) { const nx = x + (caso() - .5) * w * .3, ny = y + (caso() - .5) * h * .3; g.quadraticCurveTo(x + (caso() - .5) * 100, y + (caso() - .5) * 100, nx, ny); x = nx; y = ny; }
+    g.stroke();
+  }
+  neon(g);
+  return centra(c, w, h, A, .04);
+}
+
+// Per salvarlo: webp (o png se il browser non sa fare webp)
+export async function inWebp(c) {
+  if (c.convertToBlob) return c.convertToBlob({ type: 'image/webp', quality: .9 });
+  return new Promise(ok => c.toBlob(ok, 'image/webp', .9));
+}

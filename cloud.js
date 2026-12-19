@@ -334,7 +334,13 @@ function applica(op, ripeti = false) {
       doc.lista = (Array.isArray(b.voci) ? b.voci : []).slice(0, 200).map(v => ({ testo: String(v.testo || '').slice(0, 200), fatto: !!v.fatto })).filter(v => v.testo);
       return doc.lista;
     }
-    if (p[0] === 'impostazioni' && m === 'PUT' && !p[1]) { doc.impostazioni = pulisciImp(b); return doc.impostazioni; }
+    if (p[0] === 'impostazioni' && m === 'PUT' && !p[1]) {
+      // galleria: tengo anche i disegni aggiunti nel frattempo da un altro dispositivo (tranne quelli tolti da questo)
+      const prima = doc.impostazioni?.home?.galleria || [], via = new Set(b.rimossi || []), ci = new Set((b.home?.galleria || []).map(g => g.id));
+      const extra = prima.filter(g => g.id && !ci.has(g.id) && !via.has(g.id));
+      doc.impostazioni = pulisciImp(extra.length && b.home ? { ...b, home: { ...b.home, galleria: [...(b.home.galleria || []), ...extra] } } : b);
+      return doc.impostazioni;
+    }
     if (p[0] === 'consigli' && m === 'PUT') {
       doc.consigli = Object.fromEntries(Object.entries(b.stato || {}).filter(([k, v]) => /^[a-z0-9-]{1,40}$/.test(k) && ['ce_l_ho', 'nascosto', 'desideri'].includes(v)).slice(0, 100));
       return doc.consigli;

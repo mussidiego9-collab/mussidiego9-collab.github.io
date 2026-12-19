@@ -1,6 +1,6 @@
 // Service worker: rende l'app installabile e utilizzabile anche senza internet.
-const VER = 'atelier-v10b';
-const BASE = ['/', '/index.html', '/app.js', '/guida.js', '/cloud.js', '/config.js', '/migrazioni.js', '/style.css', '/logo.svg', '/logo-grande.svg', '/menu.js', '/icone.js', '/chiedi.js', '/catalogo.js', '/consigli.js', '/impostazioni.js', '/suoni.js', '/mecha.js', '/img/mecha-manata.svg', '/font/space-grotesk-latin-400-normal.woff2', '/font/space-grotesk-latin-500-normal.woff2', '/font/space-grotesk-latin-700-normal.woff2', '/font/jetbrains-mono-latin-400-normal.woff2', '/img/hero-linee.webp',
+const VER = 'atelier-v11a';
+const BASE = ['/', '/index.html', '/app.js', '/guida.js', '/cloud.js', '/config.js', '/migrazioni.js', '/style.css', '/logo.svg', '/logo-grande.svg', '/menu.js', '/icone.js', '/chiedi.js', '/catalogo.js', '/consigli.js', '/impostazioni.js', '/suoni.js', '/mecha.js', '/convertitore.js', '/img/mecha-manata.svg', '/font/space-grotesk-latin-400-normal.woff2', '/font/space-grotesk-latin-500-normal.woff2', '/font/space-grotesk-latin-700-normal.woff2', '/font/jetbrains-mono-latin-400-normal.woff2', '/img/hero-linee.webp',
   '/manifest.json', '/icona-192-v7.png', '/icona-512-v7.png', '/vendor/supabase.js',
   '/fatture/fatture.html', '/fatture/fatture.js', '/fatture/fatture.css', '/fatture/estrai.mjs', '/fatture/parser.mjs', '/fatture/preprocess.mjs', '/fatture/righe-pdf.mjs'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(VER).then(c => c.addAll(BASE)).then(() => self.skipWaiting())); });

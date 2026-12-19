@@ -5,7 +5,7 @@ import { COLORI, PRODOTTI, CASA, METODI, FASI, ANTIPANICO, FIGURE, consiglia, pa
 import { icoSez, icoProdotto, iconaProdotto, icoOggetto, icoOggettoCol } from './icone.js';
 import { aggiornaMenu } from './menu.js';
 import { FAQ, CATEGORIE, cerca as cercaGuida, spezza } from './chiedi.js';
-import { imp, applica as applicaImp, animazioni, TEMI, ACCENTI, CARATTERI, TESTI, ANIMAZIONI, STILI, ENTRATE, EFFETTI, ROTAZIONI, AVVII, SET_SUONI, EVENTI_SUONO, FONDALI, FORME_AUREOLA } from './impostazioni.js';
+import { imp, applica as applicaImp, animazioni, TEMI, ACCENTI, CARATTERI, TESTI, ANIMAZIONI, STILI, ENTRATE, EFFETTI, ROTAZIONI, AVVII, SET_SUONI, EVENTI_SUONO, FONDALI, FORME_AUREOLA, PRESET, coloreAccento } from './impostazioni.js';
 import { MECHA_SVG } from './mecha.js';
 import { suona, ultimoSuono } from './suoni.js';
 import { consigliati, PRIORITA } from './consigli.js';
@@ -16,8 +16,15 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 const eur = n => (+n || 0).toLocaleString('it-IT', { style: 'currency', currency: 'EUR' });
 const money = (n, v) => v === 'EUR' ? eur(n) : `${(+n).toLocaleString('it-IT')} ${v === 'JPY' ? '¥' : esc(v)}`;
 const dataIt = d => d ? new Date(d + 'T12:00').toLocaleDateString('it-IT', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
-const APP_VER = '0.10.0';
+const APP_VER = '0.11.0';
 const NOVITA = [
+  'Set pronti ispirati alle serie (Tekkadan, Federazione, Zeon, Celestial Being, Shuffle Alliance, Cosmic Era, Mercurio, Destroy Mode, Newtype): un tocco e cambiano tema, colori, scrittura, fondale e suoni. Poi personalizzi tutto tu.',
+  'Più temi e colori ispirati alle serie, e un colore principale che scegli tu con la tavolozza. Il disegno della Home e il fondale possono avere un colore tutto loro, anche in Progetto tecnico.',
+  'Disegni rifatti con linee sottili e pulite, sempre centrati, e più grandi sul PC. Molti hanno due versioni: a un colore (il tuo) e con i loro colori iconici. Il God Gundam a colori ha già l\'aureola dentro il disegno.',
+  'Nuovi disegni scribble e con gli occhi al neon. L\'aureola animata ora può anche restare ferma.',
+  'Il pacchetto dei disegni sostituisce da solo quelli vecchi. Cartella collegata (PC con Chrome o Edge): ogni immagine nuova che metti nella cartella diventa da sola un disegno.',
+  'Quando carichi una foto vedi subito le versioni a un colore, a colori e scribble, e scegli quali tenere. Filtri nella galleria per trovare i disegni.',
+  'Nuovi fondali (nebulosa, velocità, pioggia di dati, orizzonte, circuiti), nuovi stili di scrittura, nuove entrate ed effetti continui.',
   'Aureola rifatta come l\'anello del God Gundam: fasce di luce gialle, arancio e rosse che girano piano. Si accende e si spegne per ogni disegno, e puoi scegliere anello, raggi o entrambi.',
   'La manata: un mecha originale a linee che carica il colpo, ti tira una manata con il palmo aperto, fa tremare lo schermo e resta lì fermo, con gli occhi rossi.',
   'Importa in un colpo solo un pacchetto di disegni già pronti (galleria.json): nomi, aureole e immagine dell\'Account si impostano da soli.',
@@ -821,13 +828,15 @@ function aureolaSvg(a) {
     corpo += `<g class="aur-rot">${Array.from({ length: n }, (_, i) => { const d = i * 360 / n, c = tinta(i / n); return `<polygon points="${pt(r0, d - w * .6)} ${pt(r1, d)} ${pt(r0, d + w * .6)} ${pt(r0 + 6, d)}" fill="${c}" fill-opacity=".55" stroke="${c}" stroke-width="1"/>`; }).join('')}</g>`;
     if (a.forma === 'raggi') corpo += `<circle r="56" fill="none" stroke="${tinta(.5)}" stroke-width="3.5"/><circle r="48" fill="none" stroke="${tinta(.5)}" stroke-width="1" stroke-opacity=".7"/>`;
   }
-  return `<div class="aureola ${a.forma === 'raggi' ? '' : 'anello'}" style="--ayn:${a.y};--ax:${a.x}%;--ad:${a.dim}%;--ac:${a.arcobaleno ? '#fff' : a.fuoco ? '#ff8a2a' : a.colore}"><svg viewBox="-115 -115 230 230" aria-hidden="true">${corpo}</svg></div>`;
+  return `<div class="aureola ${a.forma === 'raggi' ? '' : 'anello'} ${a.gira ? '' : 'ferma'}" style="--ayn:${a.y};--ax:${a.x}%;--ad:${a.dim}%;--ac:${a.arcobaleno ? '#fff' : a.fuoco ? '#ff8a2a' : a.colore}"><svg viewBox="-115 -115 230 230" aria-hidden="true">${corpo}</svg></div>`;
 }
 function heroHtml(g, stile, extra = '') {
   if (!g) return '<div class="home-hero vuoto" aria-hidden="true"></div>';
-  return `<div class="home-hero st-${stile} en-${g.entrata} ef-${g.effetto} ${g.base ? 'ds-' + g.id : ''} ${extra}" data-hero="${esc(g.id)}" style="--hero:url('${esc(g.url)}');--sc:${g.scala};--dy:${g.y}%;--luce:${g.luce};--sx:${g.specchia ? -1 : 1}">
-    ${g.aureola.on ? aureolaSvg(g.aureola) : ''}
-    <div class="hero-pos"><div class="hero-ent"><div class="hero-eff">${g.svg ? `<div class="hero-svg">${MECHA_SVG}</div>` : stile === 'linee' ? `<img src="${esc(g.url)}" alt="" decoding="async">` : '<div class="hero-tinta"></div>'}</div></div></div>
+  // i disegni "a colori" si mostrano sempre con i loro colori; gli altri prendono lo stile e il colore scelti
+  const st = g.colori ? 'colori' : stile, img = g.svg ? `<div class="hero-svg">${MECHA_SVG}</div>` : st === 'linee' || st === 'colori' ? `<img src="${esc(g.url)}" alt="" decoding="async">` : '<div class="hero-tinta"></div>';
+  return `<div class="home-hero st-${st} en-${g.entrata} ef-${g.effetto} ${g.base ? 'ds-' + g.id : ''} ${extra}" data-hero="${esc(g.id)}" style="--hero:url('${esc(g.url)}');--sc:${g.scala};--dy:${g.y}%;--luce:${g.luce};--sx:${g.specchia ? -1 : 1}">
+    <div class="hero-quadro">${g.aureola.on ? aureolaSvg(g.aureola) : ''}
+    <div class="hero-pos"><div class="hero-ent"><div class="hero-eff">${img}</div></div></div></div>
     <span class="hero-scan"></span><span class="hero-flash"></span></div>`;
 }
 let HERO_ANIM = false;
@@ -850,10 +859,16 @@ function rigiocaHero(h) { if (!h) return; h.classList.remove('gioca'); void h.of
 
 // ---------- IMPOSTAZIONI ----------
 let IMP_SALVO = null;
+// disegni tolti da questo dispositivo: così, se intanto un altro dispositivo ne ha aggiunti, quelli non si perdono
+const RIMOSSI = new Set();
 function salvaImp(patch) {
   const att = imp(), n = { ...att, ...patch, eventi: { ...att.eventi, ...(patch.eventi || {}) }, home: { ...att.home, ...(patch.home || {}) } };
+  if (patch.home?.galleria) { const restano = new Set(patch.home.galleria.map(g => g.id)); att.home.galleria.forEach(g => { if (!restano.has(g.id)) RIMOSSI.add(g.id); }); }
   applicaImp(n); aggiornaAccount();
-  clearTimeout(IMP_SALVO); IMP_SALVO = setTimeout(async () => { IMP_SALVO = null; try { await api('impostazioni', { method: 'PUT', body: imp() }); DB.impostazioni = imp(); } catch (e) { toast(e.message); } }, 450);
+  clearTimeout(IMP_SALVO); IMP_SALVO = setTimeout(async () => {
+    IMP_SALVO = null; const via = [...RIMOSSI];
+    try { await api('impostazioni', { method: 'PUT', body: { ...imp(), rimossi: via } }); via.forEach(id => RIMOSSI.delete(id)); DB.impostazioni = imp(); } catch (e) { toast(e.message); }
+  }, 450);
 }
 const salvaDisegno = (id, campi) => salvaImp({ home: { galleria: imp().home.galleria.map(g => g.id === id ? { ...g, ...campi, aureola: { ...g.aureola, ...(campi.aureola || {}) } } : g) } });
 // L'immagine del pulsante Account in alto (es. lo stemma che carichi tu)
@@ -867,12 +882,17 @@ const opz = (nome, val, lista, render) => `<div class="opz" role="radiogroup">${
 const interruttore = (nome, on, testo, sotto = '') => `<button class="swi ${on ? 'on' : ''}" role="switch" aria-checked="${on}" data-impsw="${nome}"><span class="swi-t"><b>${testo}</b>${sotto ? `<small>${sotto}</small>` : ''}</span><i></i></button>`;
 function viewImpostazioni() {
   const I = imp(), H = I.home;
+  const presetOn = id => { const p = PRESET[id]; return Object.entries(p.imp).every(([k, v]) => I[k] === v) && Object.entries(p.home).every(([k, v]) => H[k] === v); };
   return `${titolo('SYS·09 / IMPOSTAZIONI', 'IMPOSTAZIONI', '', 'Personalizza l\'app: colori, carattere, Home, animazioni e suoni. Valgono su telefono e PC.')}
+  <section class="impsez brk"><h2>Set pronti</h2><p class="muted small">Un tocco cambia tema, colore, scrittura, fondale, stile del disegno e suoni, ispirati a una serie. Poi puoi cambiare ogni cosa qui sotto: quella è la tua versione personalizzata.</p>
+    <div class="preset">${Object.entries(PRESET).map(([id, p]) => { const t = TEMI[p.imp.tema].v; return `<button class="pre ${presetOn(id) ? 'on' : ''}" data-preset="${id}" style="--pb:${t.bg || '#1c1d1f'};--pc:${t.card2 || '#2a2c2f'};--pa:${ACCENTI[p.imp.accento].hex}"><b style="font-family:${CARATTERI[p.imp.carattere].tit}, sans-serif">${p.nome}</b><small>${p.serie}</small></button>`; }).join('')}</div>
+  </section>
   <section class="impsez brk"><h2>Tema</h2>
     ${opz('tema', I.tema, TEMI, (id, t) => `<span class="tema-sw" style="--b:${t.v.bg || '#121213'};--c:${t.v.card || '#1f1f21'};--l:${t.v.line2 || '#48484c'}"><i></i><i></i><i></i></span><b>${t.nome}</b><small>${t.desc}</small>`)}
   </section>
   <section class="impsez brk"><h2>Colore principale</h2><p class="muted small">Pulsanti, evidenze e barre di avanzamento.</p>
-    ${opz('accento', I.accento, ACCENTI, (id, a) => `<span class="acc-sw" style="--a:${a.hex}"></span><b>${a.nome}</b>`)}
+    ${opz('accento', I.accento, ACCENTI, (id, a) => `<span class="acc-sw" style="--a:${a.mio ? I.accentoMio : a.hex}"></span><b>${a.nome}</b>`)}
+    <div class="row colrow"><label class="colpick">Scegli tu qualsiasi colore <input type="color" value="${I.accentoMio}" data-impcol="accentoMio" aria-label="Il tuo colore principale"></label></div>
   </section>
   <section class="impsez brk"><h2>Stile di scrittura</h2>
     ${opz('carattere', I.carattere, CARATTERI, (id, c) => `<span class="font-es" style="font-family:${c.tit}, sans-serif">Barbatos</span><span class="font-cp" style="font-family:${c.font}, sans-serif">${c.nome} · ${c.desc}</span>`)}
@@ -881,14 +901,20 @@ function viewImpostazioni() {
   <section class="impsez brk" id="imp-home"><h2>Home</h2>
     <h3>Galleria dei disegni</h3>
     <p class="muted small">Carica le immagini dei Gundam che ti piacciono (dal telefono o dal PC): le trasformo in disegni a linee. Tocca ✎ per animazione, aureola, posizione e grandezza.</p>
-    <div class="gal">${H.galleria.map(g => `<div class="galit ${H.disegno === g.id ? 'on' : ''}"><button class="galsel" data-imp="home.disegno" data-v="${esc(g.id)}"><span class="dis-pv">${g.aureola.on ? '<i class="gal-aur"></i>' : ''}${g.svg ? MECHA_SVG : `<img src="${esc(g.url)}" alt="" loading="lazy">`}</span><b>${esc(g.nome)}</b><small>${esc(ENTRATE[g.entrata].nome)}${g.aureola.on ? ' · aureola' : ''}</small></button><button class="galmod" data-galmod="${esc(g.id)}" aria-label="Modifica ${esc(g.nome)}">✎</button></div>`).join('')}
+    <div class="galfiltri" role="group" aria-label="Filtra i disegni">${Object.entries(GAL_FILTRI).map(([id, n]) => `<button class="chip ${GALFIL === id ? 'on' : ''}" data-galfil="${id}">${n} <small>${id === 'tutti' ? H.galleria.length : H.galleria.filter(g => catDisegno(g).includes(id)).length}</small></button>`).join('')}</div>
+    <div class="gal" data-f="${GALFIL}">${H.galleria.map(g => `<div class="galit ${H.disegno === g.id ? 'on' : ''}" data-cat="${catDisegno(g).join(' ')}" ${GALFIL === 'tutti' || catDisegno(g).includes(GALFIL) ? '' : 'hidden'}><button class="galsel" data-imp="home.disegno" data-v="${esc(g.id)}"><span class="dis-pv">${g.aureola.on ? '<i class="gal-aur"></i>' : ''}${g.svg ? MECHA_SVG : `<img src="${esc(g.url)}" alt="" loading="lazy">`}</span><b>${esc(g.nome)}</b><small>${esc(ENTRATE[g.entrata].nome)}${g.aureola.on ? ' · aureola' : ''}</small></button><button class="galmod" data-galmod="${esc(g.id)}" aria-label="Modifica ${esc(g.nome)}">✎</button></div>`).join('')}
       <div class="galit ${H.disegno === 'nessuno' ? 'on' : ''}"><button class="galsel" data-imp="home.disegno" data-v="nessuno"><span class="dis-pv"><span>—</span></span><b>Nessun disegno</b><small>Solo lo sfondo</small></button></div>
       <label class="galit galadd"><span class="dis-pv"><span>＋</span></span><b>Aggiungi immagini</b><small>Anche più di una, o il pacchetto .zip</small><input type="file" accept="image/*,.json,application/json,.zip,application/zip" multiple hidden data-heroimg></label></div>
+    ${cartellaHtml()}
     <h3>Quale mostrare</h3>${opz('home.rotazione', H.rotazione, ROTAZIONI, (id, r) => `<b>${r.nome}</b>`)}
-    <h3>Fondale</h3><p class="muted small">Sfondi originali disegnati dall'app, prendono il tuo colore principale.</p>
+    <h3>Fondale</h3><p class="muted small">Sfondi originali disegnati dall'app, con il colore che scegli qui sotto.</p>
     ${opz('home.fondale', H.fondale, FONDALI, (id, f) => `<span class="fd-pv">${id === 'nessuno' ? '' : `<span class="fondale fd-${id}"></span>`}</span><b>${f.nome}</b><small>${f.desc}</small>`)}
     <label class="vol ${H.fondale === 'nessuno' ? 'off' : ''}">Intensità<input type="range" min="0.1" max="1" step="0.05" value="${H.intensita}" data-fondint aria-label="Intensità del fondale"><span>${Math.round(H.intensita * 100)}%</span></label>
     <h3>Stile delle linee</h3>${opz('home.stile', H.stile, STILI, (id, st) => `<span class="sti-pv st-${id}" style="--hero:url('${esc((H.galleria.find(g => g.id === H.disegno) || H.galleria[0]).url)}')"><i></i></span><b>${st.nome}</b>`)}
+    <h3>Colore del disegno e del fondale</h3><p class="muted small">Vale per i disegni a un colore (Col tuo colore, Progetto tecnico, Ologramma) e per i fondali. I disegni "a colori" tengono i loro colori.</p>
+    <div class="row colrow"><button class="chip ${H.colore ? '' : 'on'}" data-hcol=""><span class="acc-sw" style="--a:${coloreAccento()}"></span> Come il colore principale</button>
+      ${COLORI_DIS.map(c => `<button class="colsw ${H.colore === c ? 'on' : ''}" style="--c:${c}" data-hcol="${c}" aria-label="Colore ${c}"></button>`).join('')}
+      <label class="colpick">Altro <input type="color" value="${H.colore || coloreAccento()}" data-impcol="home.colore" aria-label="Colore del disegno"></label></div>
     <h3>Cosa mostrare</h3>
     <div class="swis">${interruttore('home.evidenza', H.evidenza, 'Kit in evidenza', 'La scheda con "Riprendi da qui"')}
     ${interruttore('home.numeri', H.numeri, 'Numeri rapidi', 'In arrivo, da comprare, consigliati')}
@@ -914,6 +940,17 @@ function viewImpostazioni() {
     ${I.segreti.length ? `<p class="muted small">🔓 Segreti trovati: ${I.segreti.length}</p>` : ''}</section>`;
 }
 const EVENTO_TXT = () => EVENTI_SUONO;
+const COLORI_DIS = ['#f4f4f2', '#e6dc2a', '#ffb02e', '#ff6464', '#ff3355', '#ff5c8a', '#b99dff', '#7aa7ff', '#4fd8ff', '#4dffc3', '#39ff88', '#8fcf6a'];
+// Filtri della galleria (con tanti disegni): a un colore, a colori, scribble, neon, i tuoi
+const GAL_FILTRI = { tutti: 'Tutti', mono: 'Un colore', colori: 'A colori', scribble: 'Scribble', neon: 'Occhi neon', miei: 'Caricati da te' };
+let GALFIL = 'tutti';
+function catDisegno(g) {
+  const c = [g.colori ? 'colori' : 'mono'];
+  if (/scribble|schizzo/i.test(g.nome)) c.push('scribble');
+  if (/neon/i.test(g.nome)) c.push('neon');
+  if (!g.base && !(g.chiave || '').startsWith('pk-')) c.push('miei');
+  return c;
+}
 
 // Modifica di un disegno della galleria: anteprima dal vivo + tutte le regolazioni
 function openDisegno(id) {
@@ -927,7 +964,9 @@ function openDisegno(id) {
     <h2>Entrata</h2>${opzG('entrata', g.entrata, ENTRATE)}
     <h2>Effetto continuo</h2>${opzG('effetto', g.effetto, EFFETTI)}
     <h2>Aureola dietro</h2>
+    ${g.colori && /god/i.test(g.nome) ? '<p class="muted small">In questo disegno l\'aureola colorata c\'è già. Puoi aggiungerne un\'altra animata se vuoi.</p>' : ''}
     <div class="swis"><button class="swi ${a.on ? 'on' : ''}" role="switch" aria-checked="${a.on}" data-galsw="aureola.on"><span class="swi-t"><b>Mostra l'aureola</b><small>Accendila o spegnila quando vuoi</small></span><i></i></button>
+    <button class="swi ${a.gira ? 'on' : ''}" role="switch" aria-checked="${a.gira}" data-galsw="aureola.gira"><span class="swi-t"><b>Fa girare l'aureola</b><small>Spento = aureola ferma</small></span><i></i></button>
       <button class="swi ${a.fuoco ? 'on' : ''}" role="switch" aria-checked="${a.fuoco}" data-galsw="aureola.fuoco"><span class="swi-t"><b>Colori del fuoco</b><small>Giallo, arancio e rosso, come il God Gundam</small></span><i></i></button>
       <button class="swi ${a.arcobaleno ? 'on' : ''}" role="switch" aria-checked="${a.arcobaleno}" data-galsw="aureola.arcobaleno"><span class="swi-t"><b>Tutti i colori</b><small>Arcobaleno</small></span><i></i></button></div>
     <h3>Forma</h3>${opzG('aureola.forma', a.forma, FORME_AUREOLA)}
@@ -955,48 +994,25 @@ function campoDisegno(el, fine) {
   if (num) { const sp = el.nextElementSibling; if (sp) sp.textContent = a === 'scala' || a === 'luce' ? Math.round(v * 100) + '%' : b === 'raggi' ? v : v + '%'; }
   if (a === 'nome' && !fine) return;
   const campi = b ? { [a]: { [b]: v, ...(b === 'colore' ? { on: true, arcobaleno: false, fuoco: false } : {}) } } : { [a]: v };
-  if (fine) { salvaDisegno(id, campi); rinfrescaSotto(); if (b === 'colore') $$('[data-galsw^="aureola."]').forEach(x => { const on = x.dataset.galsw === 'aureola.on'; x.classList.toggle('on', on); x.setAttribute('aria-checked', on); }); }
+  if (fine) { salvaDisegno(id, campi); rinfrescaSotto(); if (b === 'colore') $$('[data-galsw="aureola.on"],[data-galsw="aureola.fuoco"],[data-galsw="aureola.arcobaleno"]').forEach(x => { const on = x.dataset.galsw === 'aureola.on'; x.classList.toggle('on', on); x.setAttribute('aria-checked', on); }); }
   else applicaImp({ ...imp(), home: { ...imp().home, galleria: imp().home.galleria.map(g => g.id === id ? { ...g, ...campi, aureola: { ...g.aureola, ...(campi.aureola || {}) } } : g) } });
   aggiornaAnteprima();
 }
 // ridisegna la pagina sotto la scheda (galleria o Home) senza perdere il punto
 function rinfrescaSotto() { clearTimeout(rinfrescaSotto.t); rinfrescaSotto.t = setTimeout(() => { const y = scrollY; render(false); scrollTo(0, y); }, 250); }
 
-// Trasforma una foto in un disegno a linee bianche su trasparente (come lo sfondo del Gundam)
-async function lineeDaImmagine(file, soglia = .5, spessore = 1) {
-  const img = await createImageBitmap(file);
-  const sc = Math.min(1, 1100 / Math.max(img.width, img.height));
-  const w = Math.round(img.width * sc), h = Math.round(img.height * sc);
-  const c = Object.assign(document.createElement('canvas'), { width: w, height: h }), g = c.getContext('2d', { willReadFrequently: true });
-  g.filter = 'grayscale(1) blur(1.2px)'; g.drawImage(img, 0, 0, w, h); g.filter = 'none';
-  const src = g.getImageData(0, 0, w, h), d = src.data, Y = new Float32Array(w * h);
-  for (let i = 0; i < w * h; i++) Y[i] = d[i * 4];
-  const M = new Float32Array(w * h); let max = 1;
-  for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) {
-    const i = y * w + x;
-    const gx = -Y[i - w - 1] - 2 * Y[i - 1] - Y[i + w - 1] + Y[i - w + 1] + 2 * Y[i + 1] + Y[i + w + 1];
-    const gy = -Y[i - w - 1] - 2 * Y[i - w] - Y[i - w + 1] + Y[i + w - 1] + 2 * Y[i + w] + Y[i + w + 1];
-    const m = Math.hypot(gx, gy); M[i] = m; if (m > max) max = m;
-  }
-  // soglia sulla distribuzione dei bordi: più "dettaglio" = più linee
-  const campione = Array.from(M.filter((_, i) => i % 7 === 0)).sort((a, b) => a - b);
-  const t = campione[Math.floor(campione.length * (.97 - soglia * .14))] || max * .2;
-  let A = new Uint8ClampedArray(w * h);
-  for (let i = 0; i < w * h; i++) { const v = M[i] < t ? 0 : Math.min(1, (M[i] - t) / (t * 1.2 + 1)); A[i] = Math.round(255 * Math.pow(v, .7)); }
-  // spessore: allargo le linee prendendo il massimo dei vicini (una passata per ogni livello)
-  for (let k = 1; k < spessore; k++) {
-    const B = new Uint8ClampedArray(A);
-    for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) { const i = y * w + x; B[i] = Math.max(A[i], A[i - 1], A[i + 1], A[i - w], A[i + w], (A[i - w - 1] + A[i + w + 1] + A[i - w + 1] + A[i + w - 1]) >> 2); }
-    A = B;
-  }
-  const out = g.createImageData(w, h);
-  for (let i = 0; i < w * h; i++) { out.data[i * 4] = out.data[i * 4 + 1] = out.data[i * 4 + 2] = 240; out.data[i * 4 + 3] = A[i]; }
-  g.putImageData(out, 0, 0);
-  return c;
-}
-const nomeDaFile = f => { const n = String(f.name || '').replace(/\.[a-z0-9]+$/i, '').replace(/[_-]+/g, ' ').trim();
+// Carica un disegno (Blob/File) nello spazio online e restituisce l'indirizzo
+const comeDataUrl = b => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = no; r.readAsDataURL(b); });
+async function caricaDisegno(blob) { const { url } = await api('impostazioni/immagine', { method: 'POST', body: { dataUrl: await comeDataUrl(blob), tipo: 'home' } }); return url; }
+const nomeDaFile = f => { const n = String(f.name || '').replace(/\.[a-z0-9]+$/i, '').replace(/[_-]+/g, ' ').replace(/#/g, '').trim();
   return !n || /^(img|image|immagine|screenshot|pxl|dsc|photo|foto|whatsapp|download|\d)|^[0-9a-f]{8}\b/i.test(n) ? 'Disegno ' + (imp().home.galleria.length - 1) : n.slice(0, 40); };
-// Una o più immagini: per ognuna scegli dettaglio, spessore e nome, poi finisce nella galleria
+const conSuffisso = (nome, suff) => suff ? nome.slice(0, 40 - suff.length) + suff : nome;
+// Le versioni che il convertitore sa fare da una foto
+const VERSIONI = {
+  linee: { nome: 'Un colore', desc: 'Prende il colore che scegli tu', suff: '' },
+  colori: { nome: 'Colori originali', desc: 'Con i colori iconici della foto', suff: ' (colori)' },
+  scribble: { nome: 'Scribble', desc: 'Schizzo a tratti liberi', suff: ' (scribble)' },
+};
 // Legge un file .zip (senza librerie): restituisce i file contenuti
 async function apriZip(zip) {
   const buf = new Uint8Array(await zip.arrayBuffer()), dv = new DataView(buf.buffer), out = [];
@@ -1011,64 +1027,188 @@ async function apriZip(zip) {
   }
   return out;
 }
+// Una o più immagini: le trasformo in disegno (a un colore, a colori, scribble), scegli cosa tenere e finiscono nella galleria
 async function openHeroImg(files) {
   files = [...files];
   if (files.some(f => /\.zip$/i.test(f.name))) { try { files = (await Promise.all(files.map(f => /\.zip$/i.test(f.name) ? apriZip(f) : [f]))).flat(); } catch { return toast('Non riesco ad aprire lo zip'); } }
   if (files.some(f => /\.json$/i.test(f.name))) return importaPacchetto(files);
-  const coda = [...files].filter(f => f && /^image\//.test(f.type || 'image/')); if (!coda.length) return;
+  const coda = files.filter(f => f && /^image\//.test(f.type || 'image/')); if (!coda.length) return;
+  const { converti, inWebp } = await import('./convertitore.js');
+  const scelte = { linee: true, colori: true, scribble: false };
   let i = 0, aggiunti = 0;
   const prossima = async () => {
     if (i >= coda.length) { closeDrawer(); if (aggiunti) { suona('conferma'); toast(aggiunti > 1 ? `${aggiunti} disegni aggiunti alla galleria` : 'Disegno aggiunto alla galleria'); } render(); return; }
-    const file = coda[i]; let soglia = .5, spessore = 2, tela = null;
+    const file = coda[i]; let dettaglio = .5, spessore = 2, ris = {}, urls = [], giro = 0;
     openDrawer(`<button class="btn small x" data-close>Chiudi ✕</button><div class="code">NUOVO DISEGNO${coda.length > 1 ? ` · ${i + 1}/${coda.length}` : ''}</div><h1><b>Il tuo disegno</b></h1>
-      <p class="sub">Trasformo l'immagine in linee. Più "dettaglio" = più linee; più "spessore" = linee più marcate.</p>
-      <div class="heropv" id="heropv"><span class="muted">Elaboro…</span></div>
-      <label class="vol">Dettaglio<input type="range" min="0" max="1" step="0.05" value="${soglia}" id="herosoglia"></label>
+      <p class="sub">Trasformo la foto in disegno, già centrato. Scegli quali versioni aggiungere.</p>
+      <div class="convpv" id="convpv">${Object.entries(VERSIONI).map(([id, v]) => `<label class="convit"><span class="convimg" data-ver="${id}"><span class="muted small">${scelte[id] ? 'Elaboro…' : 'Spunta per vederlo'}</span></span>
+        <span class="convtx"><input type="checkbox" data-conv="${id}" ${scelte[id] ? 'checked' : ''}><b>${v.nome}</b><small>${v.desc}</small></span></label>`).join('')}</div>
+      <label class="vol">Dettaglio<input type="range" min="0" max="1" step="0.05" value="${dettaglio}" id="herosoglia"></label>
       <label class="vol">Spessore<input type="range" min="1" max="4" step="1" value="${spessore}" id="herospess"></label>
       <div class="form"><label class="w">Nome<input id="heronome" value="${esc(nomeDaFile(file))}" maxlength="40"></label></div>
       <div class="row"><button class="btn pri" id="herousa" disabled>Aggiungi alla galleria</button>${coda.length > 1 ? '<button class="btn" id="herosalta">Salta questa</button>' : ''}</div>`);
-    const disegna = async () => { tela = await lineeDaImmagine(file, soglia, spessore); const pv = $('#heropv'); if (!pv) return; pv.innerHTML = ''; pv.append(tela); $('#herousa').disabled = false; };
-    try { await disegna(); } catch { $('#heropv').innerHTML = '<span class="muted">Non riesco a leggere questa immagine. Prova con un JPG o PNG.</span>'; }
-    let t; const ridisegna = () => { clearTimeout(t); t = setTimeout(disegna, 120); };
-    $('#herosoglia').oninput = e => { soglia = +e.target.value; ridisegna(); };
+    const disegna = async () => {
+      const n = ++giro; $('#herousa') && ($('#herousa').disabled = true);
+      try { ris = await converti(file, { dettaglio, spessore, scribble: scelte.scribble }); }
+      catch { const pv = $('#convpv'); if (pv) pv.innerHTML = '<span class="muted">Non riesco a leggere questa immagine. Prova con un JPG o PNG.</span>'; return; }
+      if (n !== giro || !$('#convpv')) return;
+      urls.forEach(u => URL.revokeObjectURL(u)); urls = [];
+      for (const id of Object.keys(VERSIONI)) {
+        const box = $(`[data-ver="${id}"]`); if (!box) continue;
+        if (!ris[id]) { box.innerHTML = '<span class="muted small">Spunta per vederlo</span>'; continue; }
+        const u = URL.createObjectURL(await inWebp(ris[id])); urls.push(u); box.innerHTML = `<img src="${u}" alt="">`;
+      }
+      $('#herousa').disabled = !Object.keys(VERSIONI).some(id => scelte[id] && ris[id]);
+    };
+    disegna();
+    let t; const ridisegna = () => { clearTimeout(t); t = setTimeout(disegna, 150); };
+    $('#herosoglia').oninput = e => { dettaglio = +e.target.value; ridisegna(); };
     $('#herospess').oninput = e => { spessore = +e.target.value; ridisegna(); };
-    if ($('#herosalta')) $('#herosalta').onclick = () => { i++; prossima(); };
+    $$('[data-conv]').forEach(c => c.onchange = () => { scelte[c.dataset.conv] = c.checked; if (c.dataset.conv === 'scribble' && c.checked && !ris.scribble) { $('[data-ver="scribble"]').innerHTML = '<span class="muted small">Elaboro…</span>'; ridisegna(); } else $('#herousa').disabled = !Object.keys(VERSIONI).some(id => scelte[id] && ris[id]); });
+    if ($('#herosalta')) $('#herosalta').onclick = () => { urls.forEach(u => URL.revokeObjectURL(u)); i++; prossima(); };
     $('#herousa').onclick = async () => {
-      if (!tela) return; $('#herousa').disabled = true; toast('Salvo il disegno…');
+      const ver = Object.keys(VERSIONI).filter(id => scelte[id] && ris[id]); if (!ver.length) return;
+      $('#herousa').disabled = true; toast('Salvo il disegno…');
       try {
-        const { url } = await api('impostazioni/immagine', { method: 'POST', body: { dataUrl: tela.toDataURL('image/webp', .9), tipo: 'home' } });
-        const id = 'mio' + Date.now().toString(36), nome = $('#heronome').value.trim() || nomeDaFile(file);
-        salvaImp({ home: { galleria: [...imp().home.galleria, { id, nome, url }], disegno: id } });
-        aggiunti++; i++; prossima();
+        const nome = $('#heronome').value.trim() || nomeDaFile(file), nuovi = [];
+        for (const [j, id] of ver.entries()) nuovi.push({ id: 'mio' + Date.now().toString(36) + j, nome: conSuffisso(nome, VERSIONI[id].suff), url: await caricaDisegno(await inWebp(ris[id])), colori: id === 'colori', entrata: 'nessuna', effetto: 'nessuno' });
+        salvaImp({ home: { galleria: [...imp().home.galleria, ...nuovi], disegno: nuovi[0].id } });
+        urls.forEach(u => URL.revokeObjectURL(u));
+        aggiunti += nuovi.length; i++; prossima();
       } catch (e) { suona('errore'); toast(e.message); $('#herousa').disabled = false; }
     };
   };
   prossima();
 }
-// Pacchetto di disegni già pronti (preparati per te): galleria.json + immagini a linee + eventuale immagine Account
+// Pacchetto di disegni già pronti: galleria.json + immagini + eventuale immagine Account.
+// Dalla versione 2 il pacchetto sostituisce da solo i disegni vecchi (stessa "chiave" o nome nella lista "rimuovi").
 async function importaPacchetto(files) {
   let P; try { P = JSON.parse(await files.find(f => /\.json$/i.test(f.name)).text()); } catch { return toast('Il file galleria.json non si legge'); }
   const perNome = n => files.find(f => f.name.normalize() === String(n).normalize());
-  const voci = (P.disegni || []).filter(d => perNome(d.file)), giaCi = new Set(imp().home.galleria.map(g => g.nome));
-  const nuove = voci.filter(d => !giaCi.has(d.nome));
+  const voci = (P.disegni || []).filter(d => perNome(d.file)), H = imp().home;
+  const chiavi = new Set(voci.map(d => d.chiave).filter(Boolean)), vecchiNomi = new Set((P.rimuovi || []).map(String));
+  const daTogliere = (g, caricate) => !g.base && ((g.chiave && caricate.has(g.chiave)) || (!g.chiave && vecchiNomi.has(g.nome)) || (P.sostituisci && (g.chiave || '').startsWith('pk-') && !chiavi.has(g.chiave)));
+  const stimaTolti = H.galleria.filter(g => daTogliere(g, chiavi)).length;
+  const restano = new Set(H.galleria.filter(g => !daTogliere(g, chiavi)).map(g => g.nome));
+  const nuove = voci.filter(d => d.chiave || !restano.has(d.nome));
+  const conAccount = P.account && perNome(P.account) && !imp().account;
   openDrawer(`<button class="btn small x" data-close>Chiudi ✕</button><div class="code">GALLERIA · IMPORTAZIONE</div><h1><b>Disegni pronti</b></h1>
-    <p class="sub">${nuove.length} disegni da aggiungere${voci.length > nuove.length ? ` (${voci.length - nuove.length} già presenti)` : ''}${P.account && perNome(P.account) ? ' + immagine del pulsante Account' : ''}.</p>
+    <p class="sub">${nuove.length} disegni da caricare${stimaTolti ? `, ${stimaTolti} vecchi vengono sostituiti da soli` : ''}${voci.length > nuove.length ? ` (${voci.length - nuove.length} già presenti)` : ''}${conAccount ? ' + immagine del pulsante Account' : ''}.</p>
     <div class="pkbar"><i id="pkbar"></i></div><p class="muted small" id="pktxt">Preparo…</p>`);
-  const aggiunte = [];
-  for (const [i, d] of nuove.entries()) {
-    $('#pktxt') && ($('#pktxt').textContent = `Carico ${i + 1} di ${nuove.length}: ${d.nome}`);
+  const aggiunte = new Array(nuove.length), errori = []; let prossimo = 0, fatti = 0;
+  const lavora = async () => {
+    while (prossimo < nuove.length) {
+      const k = prossimo++, d = nuove[k];
+      try { aggiunte[k] = { ...d, id: 'mio' + Date.now().toString(36) + k, url: await caricaDisegno(perNome(d.file)), file: undefined }; }
+      catch (e) { errori.push(d.nome); }
+      fatti++;
+      $('#pktxt') && ($('#pktxt').textContent = `Caricati ${fatti} di ${nuove.length}`);
+      $('#pkbar') && ($('#pkbar').style.width = Math.round(fatti / Math.max(1, nuove.length) * 100) + '%');
+    }
+  };
+  await Promise.all([lavora(), lavora(), lavora()]);
+  const ok = aggiunte.filter(Boolean), caricate = new Set(ok.map(a => a.chiave).filter(Boolean));
+  const att = imp().home, tolti = att.galleria.filter(g => daTogliere(g, caricate));
+  const galleria = [...att.galleria.filter(g => !tolti.includes(g)), ...ok];
+  // se il disegno nella Home viene sostituito, metto la sua versione nuova (o quella consigliata dal pacchetto)
+  let disegno = att.disegno; const via = tolti.find(g => g.id === disegno);
+  if (via) { const k = via.chiave || (P.sostituti || {})[via.nome]; disegno = ok.find(a => k && a.chiave === k)?.id || ok.find(a => a.nome === P.disegno)?.id || ok[0]?.id || 'rx78'; }
+  if (ok.length || tolti.length) salvaImp({ home: { galleria, disegno, ...(P.rotazione ? { rotazione: P.rotazione } : {}) } });
+  if (conAccount) { try { await caricaAccount(perNome(P.account), true); } catch {} }
+  closeDrawer(); suona(errori.length ? 'errore' : 'conferma');
+  toast(`${ok.length} disegni aggiunti${tolti.length ? `, ${tolti.length} vecchi sostituiti` : ''}${errori.length ? ` · ${errori.length} non caricati, riprova` : ''}`, true);
+  render(false);
+}
+
+// ---------- CARTELLA COLLEGATA (PC con Chrome o Edge) ----------
+// Ogni immagine nuova nella cartella diventa da sola un disegno (a un colore + a colori), quando apri l'app o premi "Controlla ora".
+const CARTELLA = { handle: null, lavoro: false, ultima: 0, stato: '' };
+const PUO_CARTELLA = typeof window.showDirectoryPicker === 'function';
+function idbCartella(op, v) {
+  return new Promise((ok, no) => {
+    const r = indexedDB.open('atelier', 1); r.onupgradeneeded = () => r.result.createObjectStore('k'); r.onerror = () => no(r.error);
+    r.onsuccess = () => { try { const st = r.result.transaction('k', op === 'get' ? 'readonly' : 'readwrite').objectStore('k');
+      const q = op === 'get' ? st.get('cartella') : op === 'del' ? st.delete('cartella') : st.put(v, 'cartella'); q.onsuccess = () => ok(q.result); q.onerror = () => no(q.error); } catch (e) { no(e); } };
+  });
+}
+const VISTE = 'atelier-cartella-viste';
+const visteCartella = () => { try { return new Set(JSON.parse(localStorage.getItem(VISTE) || '[]')); } catch { return new Set(); } };
+const segnaViste = s => { try { localStorage.setItem(VISTE, JSON.stringify([...s].slice(-3000))); } catch {} };
+const chiaveFile = f => { let h = 2166136261; for (const ch of `${f.name}|${f.size}|${f.lastModified}`) h = Math.imul(h ^ ch.charCodeAt(0), 16777619); return 'cart-' + (h >>> 0).toString(36); };
+const chiaviGalleria = () => new Set(imp().home.galleria.map(g => (g.chiave || '').replace(/-colori$/, '')).filter(Boolean));
+async function immaginiCartella(h) {
+  const out = [];
+  for await (const [nome, e] of h.entries()) if (e.kind === 'file' && /\.(jpe?g|png|webp|avif|bmp|gif)$/i.test(nome)) out.push(await e.getFile());
+  return out;
+}
+function cartellaHtml() {
+  const testo = 'ogni immagine nuova che ci metti diventa da sola un disegno della galleria, a un colore e a colori. Lo vedi anche sul telefono.';
+  if (!PUO_CARTELLA) return `<div class="cartella"><b>📁 Cartella collegata</b><p class="muted small">Dall'app sul PC (con Chrome o Edge) puoi collegare una cartella: ${testo}</p></div>`;
+  const h = CARTELLA.handle;
+  return `<div class="cartella" id="cartella"><b>📁 Cartella collegata</b>${h ? `<p class="small">Collegata a <b>${esc(h.name)}</b>: ${testo} Controllo quando apri l'app, oppure premi "Controlla ora".${CARTELLA.stato ? `<br><span class="muted">${esc(CARTELLA.stato)}</span>` : ''}</p>
+    <div class="row"><button class="btn small pri" data-cartcontrolla>Controlla ora</button><button class="btn small" data-cartcollega>Cambia cartella</button><button class="btn small" data-cartvia>Scollega</button></div>`
+    : `<p class="muted small">Scegli una cartella del PC (ad esempio GUNDAM PICTURES - VIDEO): ${testo}</p><div class="row"><button class="btn small pri" data-cartcollega>Collega una cartella</button></div>`}</div>`;
+}
+const aggiornaCartellaUI = () => { const c = $('#cartella'); if (c) c.outerHTML = cartellaHtml(); };
+async function cartellaAvvio() {
+  if (!PUO_CARTELLA) return;
+  try { CARTELLA.handle = (await idbCartella('get')) || null; } catch {}
+  if (!CARTELLA.handle) return;
+  aggiornaCartellaUI(); cartellaControlla({ zitto: true });
+}
+async function cartellaCollega() {
+  let h; try { h = await window.showDirectoryPicker({ id: 'atelier-disegni', mode: 'read' }); } catch { return; }
+  CARTELLA.handle = h; CARTELLA.stato = ''; try { await idbCartella('put', h); } catch {}
+  aggiornaCartellaUI();
+  let files = []; try { files = await immaginiCartella(h); } catch {}
+  const viste = visteCartella(), fatte = chiaviGalleria(), nuove = files.filter(f => !viste.has(chiaveFile(f)) && !fatte.has(chiaveFile(f)));
+  if (!nuove.length) return toast(`Cartella "${h.name}" collegata`);
+  openDrawer(`<button class="btn small x" data-close>Chiudi ✕</button><div class="code">GALLERIA · CARTELLA</div><h1><b>Cartella collegata</b></h1>
+    <p class="sub">In "${esc(h.name)}" ci sono già ${nuove.length} immagini. Le trasformo anche loro, o solo quelle che aggiungerai da adesso?</p>
+    <p class="muted small">Se hai già importato il pacchetto di disegni pronti, quelle immagini sono già nella galleria: scegli "Solo le nuove".</p>
+    <div class="row"><button class="btn pri" id="cartsolo">Solo le nuove da adesso</button><button class="btn" id="carttutte">Trasforma anche queste ${nuove.length}</button></div>`);
+  $('#cartsolo').onclick = () => { nuove.forEach(f => viste.add(chiaveFile(f))); segnaViste(viste); closeDrawer(); suona('conferma'); toast('Fatto: da adesso ogni immagine nuova diventa un disegno'); };
+  $('#carttutte').onclick = () => { closeDrawer(); cartellaControlla({ chiedi: true }); };
+}
+async function cartellaScollega() { CARTELLA.handle = null; CARTELLA.stato = ''; try { await idbCartella('del'); } catch {} }
+// Il browser a volte chiede di nuovo il permesso di leggere la cartella: serve un tocco
+function bannerCartella() {
+  if ($('.cart-banner')) return;
+  const b = document.createElement('button'); b.className = 'cart-banner'; b.dataset.cartcontrolla = '';
+  b.innerHTML = '📁 <b>Cartella dei disegni</b> · tocca per controllare se ci sono immagini nuove';
+  document.body.append(b); setTimeout(() => b.remove(), 20000);
+}
+async function cartellaControlla({ chiedi = false, zitto = false } = {}) {
+  const h = CARTELLA.handle; if (!h || CARTELLA.lavoro) return;
+  if (zitto && Date.now() - CARTELLA.ultima < 30e3) return;
+  CARTELLA.ultima = Date.now();
+  let perm = 'denied';
+  try { perm = await h.queryPermission({ mode: 'read' }); if (perm !== 'granted' && chiedi) perm = await h.requestPermission({ mode: 'read' }); } catch {}
+  if (perm !== 'granted') { if (zitto) bannerCartella(); else toast('Serve il permesso per leggere la cartella'); return; }
+  $('.cart-banner')?.remove();
+  let files; try { files = await immaginiCartella(h); } catch { if (!zitto) toast('Non riesco a leggere la cartella: prova a ricollegarla'); return; }
+  const viste = visteCartella(), fatte = chiaviGalleria(), ora = new Date().toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' });
+  const nuove = files.filter(f => { const k = chiaveFile(f); return !viste.has(k) && !fatte.has(k); });
+  if (!nuove.length) { CARTELLA.stato = `Ultimo controllo alle ${ora}: nessuna immagine nuova.`; aggiornaCartellaUI(); if (!zitto) toast('Nessuna immagine nuova nella cartella'); return; }
+  CARTELLA.lavoro = true;
+  const { converti, inWebp } = await import('./convertitore.js');
+  const aggiunte = []; let errore = null;
+  for (const [i, f] of nuove.entries()) {
+    const k = chiaveFile(f), id = 'mio' + Date.now().toString(36) + i, nome = nomeDaFile(f), base = { entrata: 'nessuna', effetto: 'nessuno' };
+    toast(`📁 Cartella: trasformo ${i + 1} di ${nuove.length} · ${nome}`);
+    let r; try { r = await converti(f, { dettaglio: .5, spessore: 2 }); } catch { viste.add(k); segnaViste(viste); continue; }   // immagine che non si legge: non la riprovo
     try {
-      const f = perNome(d.file), dataUrl = await new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = no; r.readAsDataURL(f); });
-      const { url } = await api('impostazioni/immagine', { method: 'POST', body: { dataUrl, tipo: 'home' } });
-      aggiunte.push({ ...d, id: 'mio' + Date.now().toString(36) + i, url, file: undefined });
-    } catch (e) { toast(`${d.nome}: ${e.message}`); }
-    $('#pkbar') && ($('#pkbar').style.width = Math.round((i + 1) / Math.max(1, nuove.length) * 100) + '%');
+      const u1 = await caricaDisegno(await inWebp(r.linee)), u2 = await caricaDisegno(await inWebp(r.colori));
+      aggiunte.push({ ...base, id, nome, url: u1, chiave: k }, { ...base, id: id + 'c', nome: conSuffisso(nome, ' (colori)'), url: u2, colori: true, chiave: k + '-colori' });
+      viste.add(k); segnaViste(viste);
+    } catch (e) { errore = e; break; }
   }
-  const patch = {};
-  if (aggiunte.length) patch.home = { galleria: [...imp().home.galleria, ...aggiunte], ...(P.disegno ? { disegno: aggiunte.find(a => a.nome === P.disegno)?.id || imp().home.disegno } : {}), ...(P.rotazione ? { rotazione: P.rotazione } : {}) };
-  if (P.account && perNome(P.account)) { try { await caricaAccount(perNome(P.account), true); } catch {} }
-  if (Object.keys(patch).length) salvaImp(patch);
-  closeDrawer(); suona('conferma'); toast(`${aggiunte.length} disegni aggiunti alla galleria`, true); render(false);
+  if (aggiunte.length) salvaImp({ home: { galleria: [...imp().home.galleria, ...aggiunte] } });
+  CARTELLA.lavoro = false;
+  CARTELLA.stato = `Ultimo controllo alle ${ora}: ${aggiunte.length / 2} immagini nuove trasformate.`;
+  if (errore) { suona('errore'); toast(`Cartella: mi sono fermato (${errore.message}). Riprovo alla prossima apertura.`, true); }
+  else if (aggiunte.length) { suona('conferma'); toast(`📁 ${aggiunte.length / 2} immagini nuove dalla cartella sono ora disegni nella galleria`, true); }
+  if (/^#\/impostazioni/.test(location.hash)) rinfrescaSotto(); else aggiornaCartellaUI();
 }
 // Immagine del pulsante Account: ritaglio quadrato al centro, 192 px, PNG (tiene la trasparenza)
 async function caricaAccount(file, zitto = false) {
@@ -1355,7 +1495,7 @@ document.addEventListener('click', e => {
 }, true);
 document.addEventListener('click', async e => {
   if (e.target.id === 'drawer') return closeDrawer();
-  const t = e.target.closest('[data-galmod],[data-galplay],[data-galopz],[data-galsw],[data-galcol],[data-galdel],[data-accvia],[data-salta],[data-noevid],[data-imp],[data-impsw],[data-prova],[data-impreset],[data-consdes],[data-consst],[data-chatcat],[data-cpk],[data-cpksalva],[data-cpkauto],[data-hkf],[data-hkapri],[data-hkreset],[data-scegliev],[data-evidenza],[data-chiedikit],[data-chiedi],[data-destab],[data-desapri],[data-desnuovo],[data-desmod],[data-desdel],[data-desaggiorna],[data-offdel],[data-cercafoto],[data-inquadra],[data-account],[data-fab],[data-syncora],[data-qta],[data-editprod],[data-addlista],[data-installa],[data-esci],[data-esporta],[data-spesakit],[data-comprato],[data-ricomprato],[data-delvoce],[data-telefono],[data-addprod],[data-kit],[data-add],[data-close],[data-liv],[data-consegnato],[data-inarrivo],[data-tab],[data-metodo],[data-passo],[data-stop]');
+  const t = e.target.closest('[data-preset],[data-galfil],[data-hcol],[data-cartcollega],[data-cartcontrolla],[data-cartvia],[data-galmod],[data-galplay],[data-galopz],[data-galsw],[data-galcol],[data-galdel],[data-accvia],[data-salta],[data-noevid],[data-imp],[data-impsw],[data-prova],[data-impreset],[data-consdes],[data-consst],[data-chatcat],[data-cpk],[data-cpksalva],[data-cpkauto],[data-hkf],[data-hkapri],[data-hkreset],[data-scegliev],[data-evidenza],[data-chiedikit],[data-chiedi],[data-destab],[data-desapri],[data-desnuovo],[data-desmod],[data-desdel],[data-desaggiorna],[data-offdel],[data-cercafoto],[data-inquadra],[data-account],[data-fab],[data-syncora],[data-qta],[data-editprod],[data-addlista],[data-installa],[data-esci],[data-esporta],[data-spesakit],[data-comprato],[data-ricomprato],[data-delvoce],[data-telefono],[data-addprod],[data-kit],[data-add],[data-close],[data-liv],[data-consegnato],[data-inarrivo],[data-tab],[data-metodo],[data-passo],[data-stop]');
   if (!t) return;
   if ('stop' in t.dataset) return; // link dentro una card
   try {
@@ -1371,6 +1511,21 @@ document.addEventListener('click', async e => {
       if (nelDrawer) { RESTA_QUI = true; openKit(k.id); }
       return toast(i >= 0 ? `${FASI_OPZIONALI.find(f => f.id === t.dataset.salta).nome}: la farò` : `${FASI_OPZIONALI.find(f => f.id === t.dataset.salta).nome}: saltata su questo kit`);
     }
+    if (t.dataset.preset) {
+      const p = PRESET[t.dataset.preset]; if (!p) return;
+      salvaImp({ ...p.imp, home: { ...p.home, colore: '' } }); suona('conferma');
+      const y = scrollY; render(false); scrollTo(0, y); return toast(`Set ${p.nome} attivato · qui sotto puoi cambiare ogni cosa`);
+    }
+    if (t.dataset.galfil) {
+      GALFIL = t.dataset.galfil;
+      $$('[data-galfil]').forEach(b => b.classList.toggle('on', b.dataset.galfil === GALFIL));
+      $$('.gal .galit[data-cat]').forEach(it => it.hidden = !(GALFIL === 'tutti' || it.dataset.cat.split(' ').includes(GALFIL)));
+      return;
+    }
+    if ('hcol' in t.dataset) { salvaImp({ home: { colore: t.dataset.hcol } }); const y = scrollY; render(false); scrollTo(0, y); return; }
+    if ('cartcollega' in t.dataset) return cartellaCollega();
+    if ('cartcontrolla' in t.dataset) return cartellaControlla({ chiedi: true });
+    if ('cartvia' in t.dataset) { await cartellaScollega(); const y = scrollY; render(false); scrollTo(0, y); return toast('Cartella scollegata (i disegni restano)'); }
     if ('noevid' in t.dataset) { salvaImp({ home: { evidenza: false } }); closeDrawer(); render(false); return toast('Home senza kit in evidenza'); }
     if (t.dataset.imp) {
       const [a, b] = t.dataset.imp.split('.'); suona('tap');
@@ -1404,7 +1559,7 @@ document.addEventListener('click', async e => {
     if (t.dataset.galcol && dis) {
       salvaDisegno(dis, { aureola: { colore: t.dataset.galcol, on: true, arcobaleno: false, fuoco: false } });
       const c = $('[data-galf="aureola.colore"]'); if (c) c.value = t.dataset.galcol;
-      $$('[data-galsw^="aureola."]').forEach(b => { const on = b.dataset.galsw === 'aureola.on'; b.classList.toggle('on', on); b.setAttribute('aria-checked', on); });
+      $$('[data-galsw="aureola.on"],[data-galsw="aureola.fuoco"],[data-galsw="aureola.arcobaleno"]').forEach(b => { const on = b.dataset.galsw === 'aureola.on'; b.classList.toggle('on', on); b.setAttribute('aria-checked', on); });
       aggiornaAnteprima(); return rinfrescaSotto();
     }
     if (t.dataset.galdel) {
@@ -1520,6 +1675,7 @@ document.addEventListener('change', async e => {
   if (e.target.dataset.galf) return campoDisegno(e.target, true);
   if ('volume' in e.target.dataset) { salvaImp({ volume: +e.target.value }); suona('tap'); return; }
   if ('fondint' in e.target.dataset) { salvaImp({ home: { intensita: +e.target.value } }); return; }
+  if (e.target.dataset.impcol) { const v = e.target.value; salvaImp(e.target.dataset.impcol === 'accentoMio' ? { accento: 'mio', accentoMio: v } : { home: { colore: v } }); const y = scrollY; render(false); scrollTo(0, y); return; }
   if ('archivio' in e.target.dataset) {
     const f = e.target.files[0]; if (!f) return;
     try { const j = JSON.parse(await f.text()); if (!confirm(`Importare ${j.kit?.length || 0} kit e ${j.ordini?.length || 0} ordini? I dati attuali dell'app online verranno sostituiti.`)) return;
@@ -1548,7 +1704,7 @@ document.addEventListener('change', async e => {
   await api('ordini/' + id, { method: 'PATCH', body: { cambio_eur: +cambio.toFixed(4) } }); await reload(); render(false); toast('Cambio aggiornato');
 });
 function aggiornaMateriali() { const l = $('#matlista'); if (l) l.innerHTML = listaMateriali(); else render(false); }
-document.addEventListener('input', e => { if (e.target.dataset.galf) return campoDisegno(e.target, false); if ('fondint' in e.target.dataset) { const sp = e.target.nextElementSibling; if (sp) sp.textContent = Math.round(e.target.value * 100) + '%'; return; } if ('volume' in e.target.dataset) { const sp = e.target.nextElementSibling; if (sp) sp.textContent = Math.round(e.target.value * 100) + '%'; return; } if (e.target.id === 'cercakit') { HK.q = e.target.value; aggiornaGriglia(); return; } if (e.target.id === 'cercamat') { CERCA_MAT = e.target.value; $('#matlista').innerHTML = listaMateriali(); } });
+document.addEventListener('input', e => { if (e.target.dataset.galf) return campoDisegno(e.target, false); if (e.target.dataset.impcol) { const v = e.target.value, I = imp(); applicaImp(e.target.dataset.impcol === 'accentoMio' ? { ...I, accento: 'mio', accentoMio: v } : { ...I, home: { ...I.home, colore: v } }); return; } if ('fondint' in e.target.dataset) { const sp = e.target.nextElementSibling; if (sp) sp.textContent = Math.round(e.target.value * 100) + '%'; return; } if ('volume' in e.target.dataset) { const sp = e.target.nextElementSibling; if (sp) sp.textContent = Math.round(e.target.value * 100) + '%'; return; } if (e.target.id === 'cercakit') { HK.q = e.target.value; aggiornaGriglia(); return; } if (e.target.id === 'cercamat') { CERCA_MAT = e.target.value; $('#matlista').innerHTML = listaMateriali(); } });
 document.addEventListener('keydown', e => { if (e.key === 'Escape') closeDrawer(); });
 window.addEventListener('hashchange', () => { $('#drawer').hidden = true; if (!location.hash.startsWith('#/guida/')) TAB = 'metodo'; render(); scrollTo(0, 0); });
 
@@ -1575,6 +1731,7 @@ window.addEventListener('atelier-dati', () => {
 let nascostaDa = 0;
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) { nascostaDa = Date.now(); return; }
+  if (CARTELLA.handle) cartellaControlla({ zitto: true });
   if (nascostaDa && Date.now() - nascostaDa > 10 * 60e3 && !/^#\/home/.test(location.hash)) { $('#drawer').hidden = true; location.hash = '#/home'; }
 });
 let installa = null;
@@ -1613,7 +1770,7 @@ function boot() {
   await boot();
   await caricamento;
   if (!DB) { $('#app').innerHTML = '<div class="empty">Non riesco a parlare con il server. È aperta la finestra nera di avvia.bat?</div>'; return; }
-  render(); aggiornaAccount();
+  render(); aggiornaAccount(); cartellaAvvio();
   if (!CLOUD) api('versione').then(v => { if (v.versione !== APP_VER) avvisoRiavvio(); }).catch(avvisoRiavvio);
   else { aggiornaSync(statoRete()); window.addEventListener('atelier-sync', e => aggiornaSync(e.detail)); }
   const vista = localStorage.getItem('atelier-ver-vista');

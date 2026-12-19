@@ -7,23 +7,41 @@ export const TEMI = {
   federazione: { nome: 'Blu notte', desc: 'Blu scuro da plancia', v: { bg: '#0c1017', bg2: '#111722', card: '#161d29', card2: '#1e2735', line: '#283245', line2: '#3b4860' } },
   hangar: { nome: 'Hangar', desc: 'Verde militare scuro', v: { bg: '#0f110e', bg2: '#151813', card: '#1b1f19', card2: '#242920', line: '#30362c', line2: '#444c3e' } },
   marte: { nome: 'Marte', desc: 'Bruno rossiccio, polvere di Marte', v: { bg: '#130f0e', bg2: '#1a1513', card: '#211a18', card2: '#2b2220', line: '#3a2e2a', line2: '#51413b' } },
+  zeon: { nome: 'Zeon', desc: 'Verde scuro e acciaio, da Zaku', v: { bg: '#0e1210', bg2: '#131915', card: '#18201b', card2: '#212b24', line: '#2c3830', line2: '#3f4f44' } },
+  celestial: { nome: 'Celestial', desc: 'Blu petrolio con riflessi GN', v: { bg: '#0a1214', bg2: '#0f1a1d', card: '#132226', card2: '#1a2d32', line: '#233c42', line2: '#335459' } },
+  cosmic: { nome: 'Cosmic Era', desc: 'Viola notte da spazio profondo', v: { bg: '#100e17', bg2: '#16131f', card: '#1c1828', card2: '#252033', line: '#312a44', line2: '#463c5f' } },
+  shuffle: { nome: 'Shuffle', desc: 'Cremisi scuro, da torneo', v: { bg: '#140c0d', bg2: '#1b1113', card: '#231618', card2: '#2d1d20', line: '#3d272b', line2: '#563a3f' } },
+  mercurio: { nome: 'Mercurio', desc: 'Blu ardesia, pulito e moderno', v: { bg: '#0f1218', bg2: '#141821', card: '#1a1f2a', card2: '#222936', line: '#2e3647', line2: '#424d63' } },
+  unicorn: { nome: 'Psicoframe', desc: 'Nero lucido, come la Destroy Mode', v: { bg: '#080809', bg2: '#0e0e10', card: '#151517', card2: '#1d1d20', line: '#2b2a2e', line2: '#413f45' } },
 };
 export const ACCENTI = {
   bianco: { nome: 'Bianco', hex: '#f4f4f2' }, giallo: { nome: 'Giallo antenna', hex: '#e6dc2a' }, rosso: { nome: 'Rosso', hex: '#ff6464' },
-  blu: { nome: 'Blu', hex: '#7aa7ff' }, tekkadan: { nome: 'Ferro e sangue', hex: '#e0262a', segreto: true }, verde: { nome: 'Verde GN', hex: '#5fd6a0' }, arancio: { nome: 'Arancio', hex: '#ff9d52' }, viola: { nome: 'Viola', hex: '#b99dff' },
+  blu: { nome: 'Blu', hex: '#7aa7ff' }, char: { nome: 'Rosa cometa', hex: '#ff5c8a' }, zeon: { nome: 'Verde Zaku', hex: '#8fcf6a' }, gn: { nome: 'Particelle GN', hex: '#4dffc3' },
+  psico: { nome: 'Psicoframe', hex: '#ff3355' }, psicov: { nome: 'Psico verde', hex: '#39ff88' }, oro: { nome: 'Oro Akatsuki', hex: '#e3b341' }, fuoco: { nome: 'Fuoco God', hex: '#ffb02e' },
+  aerial: { nome: 'Blu Aerial', hex: '#5b8cff' }, ciano: { nome: 'Ciano Cosmic', hex: '#4fd8ff' }, tekkadan: { nome: 'Ferro e sangue', hex: '#e0262a', segreto: true }, mio: { nome: 'Scegli tu', hex: '#ff8a3d', mio: true }, verde: { nome: 'Verde GN', hex: '#5fd6a0' }, arancio: { nome: 'Arancio', hex: '#ff9d52' }, viola: { nome: 'Viola', hex: '#b99dff' },
 };
 export const CARATTERI = {
   tecnico: { nome: 'Tecnico', desc: 'Moderno e leggibile', font: '"Space Grotesk"', tit: '"Space Grotesk"', mono: '"JetBrains Mono"' },
   mecha: { nome: 'Mecha', desc: 'Titoli da robot, testo stretto', font: 'Rajdhani', tit: 'Orbitron', mono: '"JetBrains Mono"' },
   cockpit: { nome: 'Cockpit', desc: 'Squadrato, da strumentazione', font: '"Chakra Petch"', tit: '"Chakra Petch"', mono: '"JetBrains Mono"' },
   pulito: { nome: 'Pulito', desc: 'Semplice, come un\'app moderna', font: 'Inter', tit: 'Inter', mono: '"JetBrains Mono"' },
+  arcade: { nome: 'Arcade', desc: 'Titoli tondi e futuristici', font: '"Exo 2"', tit: 'Audiowide', mono: '"Share Tech Mono"' },
+  scheda: { nome: 'Scheda tecnica', desc: 'Larghi e tecnici, da manuale', font: '"Exo 2"', tit: 'Michroma', mono: '"Share Tech Mono"' },
+  poster: { nome: 'Poster', desc: 'Stretti e alti, da locandina', font: '"Saira Condensed"', tit: 'Teko', mono: '"Share Tech Mono"' },
+  terminale: { nome: 'Terminale', desc: 'Tutto monospazio, da computer di bordo', font: '"Share Tech Mono"', tit: '"Share Tech Mono"', mono: '"Share Tech Mono"' },
   sistema: { nome: 'Del telefono', desc: 'Il carattere del tuo dispositivo', font: 'system-ui', tit: 'system-ui', mono: 'ui-monospace' },
 };
 export const TESTI = { piccolo: { nome: 'Piccolo', z: .92 }, normale: { nome: 'Normale', z: 1 }, grande: { nome: 'Grande', z: 1.1 }, enorme: { nome: 'Molto grande', z: 1.2 } };
 export const ANIMAZIONI = { piene: { nome: 'Tutte', desc: 'Effetti da plancia, scansioni e transizioni' }, ridotte: { nome: 'Ridotte', desc: 'Solo le transizioni essenziali' }, nessuna: { nome: 'Nessuna', desc: 'Tutto fermo e immediato' } };
 export const STILI = { linee: { nome: 'Linee bianche' }, accento: { nome: 'Col tuo colore' }, blueprint: { nome: 'Progetto tecnico' }, ologramma: { nome: 'Ologramma' } };
-export const ENTRATE = { dissolvenza: { nome: 'Dissolvenza', desc: 'Appare piano' }, discesa: { nome: 'Discesa', desc: 'Scende dall\'alto e atterra' }, manata: { nome: 'Manata', desc: 'Carica, colpisce e resta fermo' }, scansione: { nome: 'Scansione', desc: 'Si disegna dall\'alto in basso' }, nessuna: { nome: 'Nessuna', desc: 'Subito fermo' } };
-export const EFFETTI = { nessuno: { nome: 'Nessuno' }, respiro: { nome: 'Respiro', desc: 'Si muove piano su e giù' }, bagliore: { nome: 'Bagliore', desc: 'Si illumina a ondate' }, glitch: { nome: 'Disturbo', desc: 'Ogni tanto il segnale trema' } };
+export const ENTRATE = { dissolvenza: { nome: 'Dissolvenza', desc: 'Appare piano' }, discesa: { nome: 'Discesa', desc: 'Scende dall\'alto e atterra' }, manata: { nome: 'Manata', desc: 'Carica, colpisce e resta fermo' }, scansione: { nome: 'Scansione', desc: 'Si disegna dall\'alto in basso' },
+  zoom: { nome: 'Avvicinamento', desc: 'Arriva da lontano verso di te' }, lato: { nome: 'Scatto laterale', desc: 'Entra di lato con una scia' },
+  accensione: { nome: 'Accensione', desc: 'Come uno schermo che si accende' }, sfocato: { nome: 'Messa a fuoco', desc: 'Da sfocato a nitido' },
+  glitchin: { nome: 'Segnale', desc: 'Arriva a scatti, come un segnale disturbato' }, nessuna: { nome: 'Nessuna', desc: 'Subito fermo' } };
+export const EFFETTI = { nessuno: { nome: 'Nessuno' }, respiro: { nome: 'Respiro', desc: 'Si muove piano su e giù' }, bagliore: { nome: 'Bagliore', desc: 'Si illumina a ondate' }, glitch: { nome: 'Disturbo', desc: 'Ogni tanto il segnale trema' },
+  fluttua: { nome: 'Fluttua', desc: 'Galleggia in assenza di gravità' }, pulsa: { nome: 'Pulsazione', desc: 'Si avvicina e allontana piano' },
+  cromatico: { nome: 'Cromatico', desc: 'Bordi rossi e blu come un vecchio monitor' }, scansiona: { nome: 'Scanner', desc: 'Una linea di luce lo percorre' },
+  ondeggia: { nome: 'Ondeggia', desc: 'Oscilla appena a destra e sinistra' } };
 export const ROTAZIONI = { fisso: { nome: 'Sempre quello scelto' }, apertura: { nome: 'Uno diverso a ogni apertura' }, giorno: { nome: 'Uno diverso ogni giorno' } };
 export const AVVII = { tocca: { nome: 'Tocca per accendere', desc: 'Schermata di avvio con il suono del reattore' }, auto: { nome: 'Automatico', desc: 'Parte da solo (senza suono: il telefono lo blocca)' }, no: { nome: 'Niente', desc: 'Apre subito la Home' } };
 export const SET_SUONI = {
@@ -60,6 +78,23 @@ export const FONDALI = {
   colonia: { nome: 'Colonia spaziale', desc: 'Linee curve di un cilindro orbitale' },
   marte: { nome: 'Tramonto su Marte', desc: 'Cielo rosso e polvere' },
   progetto: { nome: 'Tavola tecnica', desc: 'Righe e quote da progetto' },
+  nebulosa: { nome: 'Nebulosa', desc: 'Nuvole di colore nello spazio' },
+  velocita: { nome: 'Velocità', desc: 'Linee di velocità verso il centro' },
+  pioggia: { nome: 'Pioggia di dati', desc: 'Colonne di luce che scendono' },
+  orizzonte: { nome: 'Orizzonte', desc: 'Pianeta all\'orizzonte e alba' },
+  circuiti: { nome: 'Circuiti', desc: 'Piste di un circuito che si accendono' },
+};
+// Set pronti: un tocco cambia tema, colori, carattere, fondale e suoni ispirati a una serie
+export const PRESET = {
+  tekkadan: { nome: 'Tekkadan', serie: 'Iron-Blooded Orphans', imp: { tema: 'marte', accento: 'rosso', carattere: 'mecha', set: 'ferro' }, home: { fondale: 'marte', stile: 'linee' } },
+  federazione: { nome: 'Federazione', serie: 'Universal Century', imp: { tema: 'federazione', accento: 'blu', carattere: 'scheda', set: 'vintage' }, home: { fondale: 'radar', stile: 'blueprint' } },
+  zeon: { nome: 'Zeon', serie: 'Universal Century', imp: { tema: 'zeon', accento: 'char', carattere: 'cockpit', set: 'mobile' }, home: { fondale: 'esagoni', stile: 'accento' } },
+  celestial: { nome: 'Celestial Being', serie: 'Gundam 00', imp: { tema: 'celestial', accento: 'gn', carattere: 'tecnico', set: 'gn' }, home: { fondale: 'particelle', stile: 'ologramma' } },
+  shuffle: { nome: 'Shuffle Alliance', serie: 'G Gundam', imp: { tema: 'shuffle', accento: 'fuoco', carattere: 'poster', set: 'fighter' }, home: { fondale: 'velocita', stile: 'accento' } },
+  cosmic: { nome: 'Cosmic Era', serie: 'Gundam SEED', imp: { tema: 'cosmic', accento: 'ciano', carattere: 'arcade', set: 'cosmic' }, home: { fondale: 'nebulosa', stile: 'linee' } },
+  mercurio: { nome: 'Mercurio', serie: 'The Witch from Mercury', imp: { tema: 'mercurio', accento: 'aerial', carattere: 'pulito', set: 'mercurio' }, home: { fondale: 'progetto', stile: 'linee' } },
+  unicorn: { nome: 'Destroy Mode', serie: 'Gundam Unicorn', imp: { tema: 'unicorn', accento: 'psico', carattere: 'scheda', set: 'newtype' }, home: { fondale: 'circuiti', stile: 'accento' } },
+  newtype: { nome: 'Newtype', serie: 'Char\'s Counterattack', imp: { tema: 'notte', accento: 'psicov', carattere: 'tecnico', set: 'newtype' }, home: { fondale: 'stelle', stile: 'ologramma' } },
 };
 const DEF_DIS = { entrata: 'dissolvenza', effetto: 'nessuno', aureola: { on: false, forma: 'anello', colore: '#e6dc2a', fuoco: true, arcobaleno: false, dim: 100, x: 50, y: 32, raggi: 16 }, y: 0, scala: 1, specchia: false, luce: .5 };
 const num = (v, min, max, d) => { v = +v; return Number.isFinite(v) ? Math.min(max, Math.max(min, v)) : d; };
@@ -69,15 +104,16 @@ export function pulisciDisegno(x = {}, base = {}) {
   return {
     id: String(x.id || base.id || '').replace(/[^a-z0-9-]/gi, '').slice(0, 40), nome: String(x.nome ?? base.nome ?? 'Disegno').slice(0, 40),
     url: base.base ? base.url : (typeof x.url === 'string' && /^https:\/\//.test(x.url) ? x.url.slice(0, 500) : ''), base: !!base.base, svg: !!base.svg,
+    colori: !!x.colori, chiave: typeof x.chiave === 'string' ? x.chiave.replace(/[^a-z0-9-]/gi, '').slice(0, 60) : undefined,
     entrata: scegli(x.entrata ?? base.entrata, ENTRATE, DEF_DIS.entrata), effetto: scegli(x.effetto ?? base.effetto, EFFETTI, DEF_DIS.effetto),
-    aureola: { on: !!a.on, forma: ['anello', 'raggi', 'entrambi'].includes(a.forma) ? a.forma : 'anello', colore: hex(a.colore, '#e6dc2a'), fuoco: !!a.fuoco && !a.arcobaleno, arcobaleno: !!a.arcobaleno, dim: num(a.dim, 40, 180, 100), x: num(a.x, 10, 90, 50), y: num(a.y, 0, 120, 32), raggi: Math.round(num(a.raggi, 6, 32, 16)) },
+    aureola: { on: !!a.on, gira: a.gira !== false, forma: ['anello', 'raggi', 'entrambi'].includes(a.forma) ? a.forma : 'anello', colore: hex(a.colore, '#e6dc2a'), fuoco: !!a.fuoco && !a.arcobaleno, arcobaleno: !!a.arcobaleno, dim: num(a.dim, 40, 180, 100), x: num(a.x, 10, 90, 50), y: num(a.y, 0, 120, 32), raggi: Math.round(num(a.raggi, 6, 32, 16)) },
     y: num(x.y ?? base.y, -40, 40, 0), scala: num(x.scala ?? base.scala, .4, 1.6, 1), specchia: !!(x.specchia ?? base.specchia), luce: num(x.luce ?? base.luce, .1, 1, .5),
   };
 }
 
-export const DEF = { tema: 'antracite', accento: 'bianco', carattere: 'tecnico', testo: 'normale', animazioni: 'piene', suoni: true, volume: .8, set: 'plancia',
+export const DEF = { tema: 'antracite', accento: 'bianco', accentoMio: '#ff8a3d', carattere: 'tecnico', testo: 'normale', animazioni: 'piene', suoni: true, volume: .8, set: 'plancia',
   eventi: { tocchi: true, aperture: true, conferme: true, fasi: true, avvio: true }, avvio: 'tocca', account: null, segreti: [],
-  home: { disegno: 'rx78', rotazione: 'fisso', stile: 'linee', fondale: 'nessuno', intensita: .8, evidenza: true, numeri: true, saluto: true, galleria: [] } };
+  home: { disegno: 'rx78', rotazione: 'fisso', stile: 'linee', colore: '', fondale: 'nessuno', intensita: .8, evidenza: true, numeri: true, saluto: true, galleria: [] } };
 
 const scegli = (v, lista, def) => Object.hasOwn(lista, v) ? v : def;
 export function pulisci(x = {}) {
@@ -86,11 +122,11 @@ export function pulisci(x = {}) {
   const tue = Array.isArray(h.galleria) ? h.galleria : [];
   if (h.sfondo && !tue.some(g => g.url === h.sfondo)) tue.push({ id: 'mio1', nome: 'La tua immagine', url: h.sfondo });   // dalla v0.8
   const galleria = [...DISEGNI_BASE.map(b => pulisciDisegno(tue.find(g => g.id === b.id) || {}, b)),
-    ...tue.filter(g => !DISEGNI_BASE.some(b => b.id === g.id)).map(g => pulisciDisegno(g)).filter(g => g.id && g.url).slice(0, 30)];
+    ...tue.filter(g => !DISEGNI_BASE.some(b => b.id === g.id)).map(g => pulisciDisegno(g)).filter(g => g.id && g.url).slice(0, 250)];
   let disegno = h.disegno === 'mio' ? (galleria.find(g => g.url === h.sfondo)?.id || 'rx78') : h.disegno;
   if (!(disegno === 'nessuno' || galleria.some(g => g.id === disegno))) disegno = DEF.home.disegno;
   return {
-    tema: scegli(x.tema, TEMI, DEF.tema), accento: scegli(x.accento, ACCENTI, DEF.accento), carattere: scegli(x.carattere, CARATTERI, DEF.carattere),
+    tema: scegli(x.tema, TEMI, DEF.tema), accento: scegli(x.accento, ACCENTI, DEF.accento), accentoMio: hex(x.accentoMio, DEF.accentoMio), carattere: scegli(x.carattere, CARATTERI, DEF.carattere),
     testo: scegli(x.testo, TESTI, DEF.testo), animazioni: scegli(x.animazioni, ANIMAZIONI, DEF.animazioni),
     suoni: x.suoni === undefined ? DEF.suoni : !!x.suoni, volume: num(x.volume, 0, 1.5, DEF.volume), set: scegli(x.set, SET_SUONI, DEF.set),
     eventi: Object.fromEntries(Object.keys(EVENTI_SUONO).map(k => [k, ev[k] === undefined ? true : !!ev[k]])),
@@ -99,7 +135,7 @@ export function pulisci(x = {}) {
     segreti: Array.isArray(x.segreti) ? x.segreti.filter(s => /^[a-z]{2,20}$/.test(s)).slice(0, 20) : [],
     home: {
       disegno, rotazione: scegli(h.rotazione, ROTAZIONI, 'fisso'), stile: scegli(h.stile, STILI, DEF.home.stile),
-      fondale: scegli(h.fondale, FONDALI, 'nessuno'), intensita: num(h.intensita, .1, 1, .8),
+      colore: hex(h.colore, ''), fondale: scegli(h.fondale, FONDALI, 'nessuno'), intensita: num(h.intensita, .1, 1, .8),
       evidenza: h.evidenza === undefined ? true : !!h.evidenza, numeri: h.numeri === undefined ? true : !!h.numeri, saluto: h.saluto === undefined ? true : !!h.saluto,
       galleria,
     },
@@ -111,6 +147,7 @@ export function leggiLocale() { try { return pulisci(JSON.parse(localStorage.get
 
 let ATT = leggiLocale();
 export const imp = () => ATT;
+export const coloreAccento = () => ATT.accento === 'mio' ? ATT.accentoMio : ACCENTI[ATT.accento].hex;
 export const animazioni = () => matchMedia('(prefers-reduced-motion: reduce)').matches && ATT.animazioni === 'piene' ? 'ridotte' : ATT.animazioni;
 
 // Applica le impostazioni alla pagina (colori, carattere, dimensione, animazioni)
@@ -120,7 +157,9 @@ export function applica(x) {
   const r = document.documentElement, st = r.style;
   const t = TEMI[ATT.tema].v;
   for (const k of ['bg', 'bg2', 'card', 'card2', 'line', 'line2']) t[k] ? st.setProperty('--' + k, t[k]) : st.removeProperty('--' + k);
-  st.setProperty('--accent', ACCENTI[ATT.accento].hex);
+  const acc = coloreAccento();
+  st.setProperty('--accent', acc);
+  st.setProperty('--hc', ATT.home.colore || acc);   // colore dei disegni a un colore e dei fondali
   const c = CARATTERI[ATT.carattere];
   st.setProperty('--font', `${c.font}, "Segoe UI", system-ui, sans-serif`);
   st.setProperty('--font-tit', `${c.tit}, ${c.font}, "Segoe UI", system-ui, sans-serif`);
