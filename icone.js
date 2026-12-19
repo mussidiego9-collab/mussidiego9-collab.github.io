@@ -12,11 +12,15 @@ const SEZ = {
  "impostazioni": "<path d=\"M12 2.8 L20 7.4 V16.6 L12 21.2 L4 16.6 V7.4 Z\"/><circle cx=\"12\" cy=\"12\" r=\"3.2\"/>",
  "lista-desideri": "<path d=\"M12 3.5 L14.6 9 L20.5 9.6 L16 13.6 L17.3 19.5 L12 16.5 L6.7 19.5 L8 13.6 L3.5 9.6 L9.4 9 Z\"/>",
  "lista-spesa": "<path d=\"M8 4.5 H6 V21 H18 V4.5 H16\"/><path d=\"M9 3 H15 V6 H9 Z\"/><path d=\"M9 11 L10.5 12.5 L13 10\"/><path d=\"M14.5 11.5 H16\"/><path d=\"M9 16 L10.5 17.5 L13 15\"/><path d=\"M14.5 16.5 H16\"/>",
+ "consigliati": "<path d=\"M5 8 H19 L18 21 H6 Z\"/><path d=\"M9 8 V6.5 C9 4.8 10.3 3.5 12 3.5 C13.7 3.5 15 4.8 15 6.5 V8\"/><path d=\"M12 11 L13.1 13.3 L15.5 13.6 L13.7 15.2 L14.2 17.6 L12 16.4 L9.8 17.6 L10.3 15.2 L8.5 13.6 L10.9 13.3 Z\"/>",
+ "suono": "<path d=\"M4 9.5 H8 L13 5 V19 L8 14.5 H4 Z\"/><path d=\"M16 9 C17.2 10.4 17.2 13.6 16 15\"/><path d=\"M18.5 6.5 C21 9.2 21 14.8 18.5 17.5\"/>",
+ "grafico": "<path d=\"M3.5 20.5 H20.5\"/><path d=\"M6 20.5 V12 H9 V20.5\"/><path d=\"M10.5 20.5 V7 H13.5 V20.5\"/><path d=\"M15 20.5 V14 H18 V20.5\"/>",
  "magazzino": "<path d=\"M3.5 7.5 L12 3 L20.5 7.5 V16.5 L12 21 L3.5 16.5 Z\"/><path d=\"M3.5 7.5 L12 12 L20.5 7.5\"/><path d=\"M12 12 V21\"/><path d=\"M7.75 5.25 L16.25 9.75\"/>"
 };
 export const icoSez = (n, size = 22) => svg(SEZ[n] || SEZ.magazzino, size);
 
 const I = {
+  nastro: () => `<circle cx="11" cy="11" r="7.5"/><circle cx="11" cy="11" r="3.5"/><path d="M18.5 11 V20.5 H11" />`,
   // pennarello da ritocco: cappuccio del colore vero
   marker: c => `<g transform="rotate(40 12 12)"><rect x="8.5" y="1.5" width="7" height="7" fill="${c}"/><rect x="8.5" y="8.5" width="7" height="9"/><rect x="8.5" y="11.5" width="7" height="3" fill="${c}" stroke="none"/><path d="M10 17.5 L12 22.5 L14 17.5 Z" fill="${c}"/></g>`,
   // pennarello a colata (panel lining): punta lunga e sottile
@@ -112,4 +116,5 @@ export function icoProdotto(p, size = 24) {
   const s = svg(I[k](col), size);
   return codice ? `<span class="icod">${s}<small>${codice.replace(/[<>&"]/g, "")}</small></span>` : s;
 }
+export const icoOggettoCol = (chiave, col, size = 24) => I[chiave] ? svg(I[chiave](col || "#F2F2F0"), size) : icoSez("consigliati", size);
 export function icoOggetto(chiave, size = 24) { return I[chiave] ? svg(I[chiave](null), size) : icoSez("magazzino", size); }

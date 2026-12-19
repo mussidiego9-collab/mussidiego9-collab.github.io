@@ -112,7 +112,20 @@ export const FASI = [
   { id: 'topcoat', nome: 'Top coat', stato: 'top_coat' },
 ];
 
-export function passi(k, metodo) {
+// Fasi che puoi decidere di NON fare su un kit (es. niente panel lining su un kit da esposizione veloce)
+export const FASI_OPZIONALI = [
+  { id: 'panel', nome: 'Panel lining', stato: 'panel_lining', desc: 'Ripassare le linee incise' },
+  { id: 'decal', nome: 'Decal e adesivi', stato: 'decal', desc: 'Decalcomanie ad acqua e sticker' },
+  { id: 'topcoat', nome: 'Top coat', stato: 'top_coat', desc: 'Spray protettivo opaco finale' },
+];
+export const saltate = k => new Set((k.guida?.salta || []).filter(f => FASI_OPZIONALI.some(o => o.id === f)));
+// Gli stati che contano per questo kit (senza quelli delle fasi saltate; "finito" resta sempre)
+export const statiDelKit = (k, STATI) => { const s = saltate(k); return STATI.filter(x => !FASI_OPZIONALI.some(o => s.has(o.id) && o.stato === x.id && x.id !== 'top_coat')); };
+
+// Gli step del kit, senza le fasi che hai scelto di saltare
+export function passi(k, metodo) { const s = saltate(k); return tuttiIPassi(k, metodo).filter(p => !s.has(p.fase)); }
+
+function tuttiIPassi(k, metodo) {
   const daMontare = !giaMontato(k);
   const abs = ABS(k);
   const P = [];
@@ -160,11 +173,11 @@ export function passi(k, metodo) {
     add('panel', 'pl-stesura', 'Tocca la linea e lascia scorrere',
       'Appoggia la punta dentro la linea incisa senza premere e senza "disegnare": l\'inchiostro scorre da solo lungo la scanalatura. Lavora un pezzo e un colore alla volta, tenendo il pezzo fermo con le pinzette o con le dita in un punto già fatto.',
       ['GM302', 'GM303', 'PINZETTE']);
-    add('panel', 'pl-pulizia', 'Togli subito le sbavature',
-      'Se l\'inchiostro esce dalla linea, passa la gomma GM300 nella stessa direzione della linea, oppure un cotton fioc asciutto entro un minuto. Se è già secco, la gomma funziona lo stesso.',
+    add('panel', 'pl-pulizia', 'Pulisci le sbavature da asciutte',
+      'Aspetta 1-2 minuti, finché l\'inchiostro fuori dalla linea diventa opaco: se pulisci quando è ancora bagnato lo trascini e lo tiri fuori anche dalla linea. Poi passa la gomma GM300 o un cotton fioc a punta fine SOLO sulla sbavatura, con passate corte che vanno di traverso rispetto alla linea: la punta scivola sopra la scanalatura senza entrarci, così il colore dentro resta. Funziona anche ore dopo.',
       ['GM300', 'ST-01']);
     add('panel', 'pl-ritocchi', 'Ritocchi di colore (facoltativo)',
-      'Se un dettaglio piccolo è senza colore (es. un sensore o una presa d\'aria), puoi colorarlo con i Fine Edge: punta sottile, un tocco leggero, poi lascia asciugare 10 minuti.',
+      'Se un dettaglio piccolo è senza colore (es. un sensore o una presa d\'aria), puoi colorarlo con i Fine Edge. Per non sbavare: agita bene, scarica la punta su un foglio finché esce poco colore, copri la plastica intorno con nastro per mascherare e fai due mani sottili a 10 minuti di distanza, invece di una carica. Se sbagli, cotton fioc appena inumidito di alcol isopropilico solo sull\'errore.',
       ['FE_NERO', 'FE_BIANCO'], '');
     add('panel', 'pl-asciuga', 'Lascia asciugare', 'Almeno 1 ora prima di maneggiare troppo il kit, 24 ore prima del top coat.', [], '1-24 h', ['timer']);
   } else {

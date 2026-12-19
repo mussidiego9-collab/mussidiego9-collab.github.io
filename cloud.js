@@ -7,6 +7,7 @@
 //   4. risponde alle chiamate /api/... al posto del server, così il resto dell'app resta uguale.
 // Sul PC con il vecchio avvia.bat (config.js vuoto) non fa nulla.
 
+import { pulisci as pulisciImp } from './impostazioni.js';
 const CFG = window.ATELIER_CLOUD;
 export const CLOUD = !!(CFG && CFG.url && CFG.key);
 const K = { cache: 'atelier-doc-v1', coda: 'atelier-coda-v2', base: 'atelier-base-v2', foto: 'atelier-foto-tentativi', vecchioPend: 'atelier-pending-v1' };
@@ -25,7 +26,7 @@ function uid(prefix, base) {
   while (all.has(id)) id = `${prefix}-${slug(base)}-${n++}`.slice(0, 64);
   return id;
 }
-const vuoto = () => ({ versione: 1, negozi: [], ordini: [], righe: [], prodotti: [], kit: [], lista: [], desideri: [], home: {}, inbox: {}, meta: { creato: new Date().toISOString() } });
+const vuoto = () => ({ versione: 1, negozi: [], ordini: [], righe: [], prodotti: [], kit: [], lista: [], desideri: [], home: {}, impostazioni: {}, consigli: {}, inbox: {}, meta: { creato: new Date().toISOString() } });
 const leggi = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
 const scrivi = (k, v) => localStorage.setItem(k, JSON.stringify(v));
 
@@ -333,6 +334,11 @@ function applica(op, ripeti = false) {
       doc.lista = (Array.isArray(b.voci) ? b.voci : []).slice(0, 200).map(v => ({ testo: String(v.testo || '').slice(0, 200), fatto: !!v.fatto })).filter(v => v.testo);
       return doc.lista;
     }
+    if (p[0] === 'impostazioni' && m === 'PUT' && !p[1]) { doc.impostazioni = pulisciImp(b); return doc.impostazioni; }
+    if (p[0] === 'consigli' && m === 'PUT') {
+      doc.consigli = Object.fromEntries(Object.entries(b.stato || {}).filter(([k, v]) => /^[a-z0-9-]{1,40}$/.test(k) && ['ce_l_ho', 'nascosto', 'desideri'].includes(v)).slice(0, 100));
+      return doc.consigli;
+    }
     if (p[0] === 'home' && m === 'PUT') { doc.home = { kit: b.kit ? String(b.kit) : null }; return doc.home; }
     if (p[0] === 'desideri') {
       doc.desideri ||= [];
@@ -369,7 +375,7 @@ function applicaERegistra(op) {
   return registra(op, r);
 }
 const DATI = (m, p) => (m === 'POST' && ['import', 'kit', 'prodotti', 'desideri'].includes(p[0]) && !p[1]) || (['PATCH', 'DELETE'].includes(m) && ['ordini', 'kit', 'prodotti', 'desideri'].includes(p[0]) && p[1] && !p[2])
-  || (m === 'PUT' && ['lista', 'archivio', 'home'].includes(p[0])) || (m === 'POST' && p[0] === 'inbox' && p[1] === 'segna');
+  || (m === 'PUT' && ['lista', 'archivio', 'home', 'impostazioni', 'consigli'].includes(p[0]) && !p[1]) || (m === 'POST' && p[0] === 'inbox' && p[1] === 'segna');
 
 // Per lo schermo: le foto vecchie (sul PC) si mostrano dal link originale finché non sono nel cloud
 function perSchermo() {
@@ -403,6 +409,18 @@ async function router(url, init) {
       if (!navigator.onLine) throw fail(503, 'Per cercare le foto serve internet.');
       const r = await chiamaFunzione({ cerca: url.searchParams.get('q') || '' });
       return json(200, await r.json());
+    }
+    // ---- Disegno della Home fatto da una tua immagine (già trasformata in linee sul dispositivo) ----
+    if (p[0] === 'impostazioni' && p[1] === 'sfondo' && m === 'POST') {
+      if (!navigator.onLine) throw fail(503, 'Per salvare il disegno serve internet.');
+      const b = await corpo(init);
+      const nome = `${user.id}/home-${Date.now()}.webp`;
+      const blob = b.blob || await (await window.__fetchVero(b.dataUrl)).blob();
+      const { error } = await sb.storage.from('foto').upload(nome, blob, { contentType: 'image/webp', cacheControl: '31536000' });
+      if (error) throw fail(502, 'Disegno non salvato: ' + error.message);
+      const url = sb.storage.from('foto').getPublicUrl(nome).data.publicUrl;
+      const att = pulisciImp(doc.impostazioni || {});
+      return json(200, applicaERegistra({ m: 'PUT', p: ['impostazioni'], b: { ...att, home: { ...att.home, disegno: 'mio', sfondo: url } } }));
     }
     // ---- Lista desideri: legge prezzo e disponibilità dalla pagina di un negozio ----
     if (p[0] === 'desideri-prezzo' && m === 'POST') {

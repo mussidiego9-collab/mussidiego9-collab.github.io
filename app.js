@@ -1,10 +1,13 @@
 // Barbatos Atelier — interfaccia. JavaScript semplice, nessuna libreria.
 import { CLOUD, esci, statoRete, sincronizzaOra } from './cloud.js';
 import { daCatalogo, TIPICA } from './catalogo.js';
-import { COLORI, PRODOTTI, CASA, METODI, FASI, ANTIPANICO, FIGURE, consiglia, passi, giaMontato } from './guida.js';
-import { icoSez, icoProdotto, iconaProdotto, icoOggetto } from './icone.js';
+import { COLORI, PRODOTTI, CASA, METODI, FASI, ANTIPANICO, FIGURE, consiglia, passi, giaMontato, FASI_OPZIONALI, saltate, statiDelKit } from './guida.js';
+import { icoSez, icoProdotto, iconaProdotto, icoOggetto, icoOggettoCol } from './icone.js';
 import { aggiornaMenu } from './menu.js';
-import { FAQ, cerca as cercaGuida } from './chiedi.js';
+import { FAQ, CATEGORIE, cerca as cercaGuida, spezza } from './chiedi.js';
+import { imp, applica as applicaImp, animazioni, TEMI, ACCENTI, CARATTERI, TESTI, ANIMAZIONI, DISEGNI, STILI } from './impostazioni.js';
+import { suona, ultimoSuono } from './suoni.js';
+import { consigliati, PRIORITA } from './consigli.js';
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -12,8 +15,16 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 const eur = n => (+n || 0).toLocaleString('it-IT', { style: 'currency', currency: 'EUR' });
 const money = (n, v) => v === 'EUR' ? eur(n) : `${(+n).toLocaleString('it-IT')} ${v === 'JPY' ? '¥' : esc(v)}`;
 const dataIt = d => d ? new Date(d + 'T12:00').toLocaleDateString('it-IT', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
-const APP_VER = '0.7.4';
+const APP_VER = '0.8.0';
 const NOVITA = [
+  'Impostazioni (nel menu): tema, colore principale, stile di scrittura, grandezza del testo, animazioni e suoni.',
+  'Home personalizzabile: disegno di sfondo (Gundam, il tuo logo o una TUA immagine trasformata in linee), 4 stili, e puoi togliere il kit in evidenza, i numeri e il saluto.',
+  'L\'app si apre sempre sulla Home.',
+  'Per ogni kit puoi scegliere quali fasi fare (panel lining, decal, top coat): la percentuale e la lista della spesa si adattano.',
+  'Nuova sezione Acquisti consigliati: cosa comprare, perché, e su quali dei tuoi kit lo useresti. Un tocco e va nella lista desideri.',
+  'Chiedi alla guida molto più ricca: 45 risposte per argomento, capisce le domande lunghe e ti dice colori del kit, cosa comprare e a che punto sei.',
+  'Grafici delle spese: mese per mese, divisi tra kit, materiali e spese extra.',
+  'Suoni in stile plancia mecha (originali, si spengono nelle Impostazioni) e animazione quando completi una fase.',
   'Colori del panel lining pronti appena aggiungi un kit (anche se è ancora in arrivo): MG Barbatos, HG Calibarn, Gurren Lagann, Lazengann e tanti altri kit famosi.',
   'Nella scheda Colori della guida puoi correggere i colori del tuo kit con un tocco.',
   'Hangar con ricerca, filtri (stato, Bandai o third party, grado, scala) e ordinamento per data d\'acquisto, prezzo, nome o stato.',
@@ -25,7 +36,8 @@ const NOVITA = [
   'Lista desideri per kit e attrezzi: cerca nei negozi, incolla il link e confronta prezzo e spedizione.',
   'Magazzino con le icone: pennarelli e panel liner col loro colore vero e il codice.',
 ]
-const RIDOTTO = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const RIDOTTO = () => animazioni() !== 'piene';
+const FERMO = () => animazioni() === 'nessuna';
 
 export const STATI = [
   { id: 'in_arrivo', nome: 'In arrivo', desc: 'Ordinato, non ancora a casa.' },
@@ -37,7 +49,10 @@ export const STATI = [
   { id: 'top_coat', nome: 'Top coat · Finito', desc: 'Spruzzata la vernice protettiva finale.' },
 ];
 const statoIdx = id => STATI.findIndex(s => s.id === id);
-const nomeStato = k => k.tipo === 'figure' ? (k.stato === 'in_arrivo' ? 'In arrivo' : 'In collezione') : STATI[statoIdx(k.stato)]?.nome;
+const nomeStato = k => k.tipo === 'figure' ? (k.stato === 'in_arrivo' ? 'In arrivo' : 'In collezione') : k.stato === 'top_coat' && saltate(k).size ? 'Finito' : STATI[statoIdx(k.stato)]?.nome;
+// Gli stati da mostrare sulla barra di avanzamento del kit (senza le fasi che hai scelto di saltare)
+const traccia = k => { const i = statoIdx(k.stato); return statiDelKit(k, STATI).filter(s => statoIdx(s.id) >= 2).map(s => `<i class="${statoIdx(s.id) <= i ? 'on' : ''}" title="${esc(s.id === 'top_coat' && saltate(k).size ? 'Finito' : s.nome)}"></i>`).join(''); };
+const pctDi = pr => pr.totale ? pr.fatti / pr.totale : 1;
 const LIVELLI = [['pieno', 'Pieno'], ['meta', 'Metà'], ['basso', 'Quasi finito'], ['finito', 'Finito']];
 
 let DB = null;
@@ -47,7 +62,7 @@ async function api(path, opts = {}) {
   if (!r.ok) throw new Error(j.errore || 'Errore ' + r.status);
   return j;
 }
-async function reload() { DB = await api('stato'); }
+async function reload() { DB = await api('stato'); if (!IMP_SALVO && DB.impostazioni && Object.keys(DB.impostazioni).length) applicaImp(DB.impostazioni); }
 function toast(msg, big = false) {
   const t = $('#toast'); t.innerHTML = big ? `<small>SISTEMA</small>${esc(msg)}` : esc(msg); t.className = 'toast' + (big ? ' big' : ''); t.hidden = false;
   clearTimeout(toast.t); toast.t = setTimeout(() => t.hidden = true, big ? 3200 : 2200);
@@ -133,8 +148,8 @@ function cardKit(k, n) {
         <div class="meta">${esc([k.marca, k.linea].filter(Boolean).join(' · '))}</div>
         <div class="meta2">${[dataKit(k) && dataIt(dataKit(k)), prezzo != null && eur(prezzo)].filter(Boolean).join(' · ')}</div></div>
         ${k.tipo === 'figure' ? `<div class="track-label"><span>Action figure già finita</span><span>◆</span></div>` : `
-        <div class="track">${STATI.slice(2).map((s, j) => `<i class="${j + 2 <= i ? 'on' : ''}" style="--j:${j}" title="${esc(s.nome)}"></i>`).join('')}</div>
-        <div class="track-label"><span>${esc(STATI[i]?.nome)}</span><span>${pr ? `step ${pr.fatti}/${pr.totale}` : ''}</span></div>`}
+        <div class="track">${traccia(k)}</div>
+        <div class="track-label"><span>${esc(nomeStato(k))}</span><span>${pr ? (pr.totale ? `step ${pr.fatti}/${pr.totale}` : '100%') : ''}</span></div>`}
         <a class="btn small go" href="#/guida/${esc(k.id)}" data-stop>${k.tipo === 'figure' ? 'Consigli di cura' : 'Apri la guida'} →</a>
       </div></article>`;
 }
@@ -191,7 +206,7 @@ function openKit(id) {
       <form class="row" id="imgform"><input class="inl wide" name="url" type="url" placeholder="Incolla qui il link" value=""><button class="btn small">Usa questo link</button></form></details>
     ${k.tipo === 'figure' ? '' : `<h2>Stato</h2>
     <div class="steps">${STATI.map((s, j) => `<button class="step ${j < i ? 'done' : ''} ${j === i ? 'cur' : ''}" data-stato="${s.id}">
-      <span class="dot">${j < i ? '✓' : j + 1}</span><span>${esc(s.nome)}<small>${esc(s.desc)}</small></span></button>`).join('')}</div>`}
+      <span class="dot">${j < i ? '✓' : j + 1}</span><span>${esc(s.nome)}<small>${esc(s.desc)}</small></span></button>`).join('')}</div>${sceltaFasi(k)}`}
     <h2>Scheda tecnica</h2>
     <form class="form" id="kitform">
       ${f('nome', 'Nome', 'text', 'w')}${f('marca', 'Marca')}${f('linea', 'Linea / grado')}${f('scala', 'Scala')}${f('serie', 'Serie')}
@@ -388,10 +403,11 @@ function openAggiungi() {
 // ---------- GUIDA ----------
 function viewGuidaIndice() {
   return `${titolo('SYS·02 / GUIDA', 'GUIDA', 'DI MONTAGGIO', 'Scegli un kit: ti accompagno dal taglio dei pezzi al top coat, con i colori giusti per ogni parte.')}
+  <button class="askbar brk" data-chiedikit="">${icoSez('aiuto', 22)}<span><b>Chiedi alla guida</b><small>${FAQ.length} risposte su taglio, panel lining, pennarelli, decal, top coat e attrezzi</small></span><span>→</span></button>
   <div class="grid">${DB.kit.map((k, n) => { const pr = progresso(k);
     return `<a class="kit brk" href="#/guida/${esc(k.id)}" style="--i:${n}"><div class="img">${kitImg(k)}<span class="sweep"></span><span class="badge">${esc(nomeStato(k))}</span></div>
       <div class="body"><div class="name">${esc(k.nome)}</div>
-      ${pr ? `<div class="bigbar"><i style="width:${pr.fatti / pr.totale * 100}%"></i></div><div class="track-label"><span>${pr.fatti} step fatti su ${pr.totale}</span><span>${Math.round(pr.fatti / pr.totale * 100)}%</span></div>` : '<div class="meta">Action figure: solo consigli di cura</div>'}</div></a>`; }).join('')}</div>`;
+      ${pr ? `<div class="bigbar"><i style="width:${pctDi(pr) * 100}%"></i></div><div class="track-label"><span>${pr.totale ? `${pr.fatti} step fatti su ${pr.totale}` : 'Nessuna fase da fare'}</span><span>${Math.round(pctDi(pr) * 100)}%</span></div>` : '<div class="meta">Action figure: solo consigli di cura</div>'}</div></a>`; }).join('')}</div>`;
 }
 
 let TAB = 'metodo';
@@ -406,21 +422,22 @@ function viewGuida(id) {
   if (k.tipo === 'figure') return head() + `<h2>Consigli di cura</h2><div class="cards">${FIGURE.map((c, n) => `<div class="card brk" style="--i:${n}"><b>${esc(c.titolo)}</b><p>${esc(c.testo)}</p></div>`).join('')}</div>`;
 
   const cons = consiglia(k), metodo = k.guida?.metodo || cons.metodo, tutti = passi(k, metodo), fatti = new Set(k.guida?.fatti || []);
-  const nf = tutti.filter(p => fatti.has(p.id)).length, pct = Math.round(nf / tutti.length * 100);
+  const nf = tutti.filter(p => fatti.has(p.id)).length, pct = tutti.length ? Math.round(nf / tutti.length * 100) : 100;
   const ring = `<div class="ring" style="--p:${pct}"><svg viewBox="0 0 120 120"><circle cx="60" cy="60" r="52"/><circle class="v" cx="60" cy="60" r="52" pathLength="100"/></svg><div><b>${pct}%</b><span>${nf}/${tutti.length} step</span></div></div>`;
   const tabs = [['metodo', '01', 'Metodo'], ['colori', '02', 'Colori'], ['step', '03', 'Step'], ['panico', '04', 'Anti-panico']];
   let body = '';
   if (TAB === 'metodo') {
-    body = `<p class="lead">${giaMontato(k) ? 'Il kit è <b>già montato</b>.' : 'Il kit è <b>ancora da montare</b>.'} Come vuoi ripassare le linee incise (il "panel lining")?</p>
+    body = `${sceltaFasi(k)}<p class="lead">${giaMontato(k) ? 'Il kit è <b>già montato</b>.' : 'Il kit è <b>ancora da montare</b>.'} Come vuoi ripassare le linee incise (il "panel lining")?</p>
     <div class="metodi">${Object.entries(METODI).map(([id, m]) => `<button class="metodo brk ${metodo === id ? 'on' : ''}" data-metodo="${id}">
       ${cons.metodo === id ? '<span class="rec">CONSIGLIATO</span>' : ''}<div class="ico">${m.icona}</div><b>${m.nome}</b><span class="muted">${m.sigla}</span>
       <p>${esc(m.breve)}</p><ul class="pro">${m.pro.map(x => `<li>${esc(x)}</li>`).join('')}</ul><ul class="contro">${m.contro.map(x => `<li>${esc(x)}</li>`).join('')}</ul></button>`).join('')}</div>
     <div class="note ${cons.metodo === 'marker' ? 'ipotesi' : ''}"><b>Perché te lo consiglio:</b> ${esc(cons.motivo)}</div>
     <h2>Cosa ti serve per questo metodo</h2><div class="chips">${[...new Set(tutti.filter(p => p.fase === 'panel').flatMap(p => p.attrezzi).concat(metodo === 'marker' ? ['GM302', 'GM303', 'GM300'] : ['87133', '87131', 'X-20', 'ST-01']))].map(chip).join('')}</div>
+    ${consigliKit(k)}
     <div class="row" style="margin-top:22px"><button class="btn pri" data-tab="colori">Avanti: i colori →</button></div>`;
   } else if (TAB === 'colori') {
     const { parti, fonte } = fonteColori(k), scelti = new Set(parti.map(p => p.colore));
-    body = `<p class="lead">Per ogni parte dell'armatura, il colore con cui ripassare le linee usando <b>${esc(METODI[metodo].nome.toLowerCase())}</b>.</p>
+    body = `${saltate(k).has('panel') ? '<div class="note">Su questo kit hai scelto di <b>non fare il panel lining</b>: la tabella resta qui se cambi idea (scheda Metodo).</div>' : ''}<p class="lead">Per ogni parte dell'armatura, il colore con cui ripassare le linee usando <b>${esc(METODI[metodo].nome.toLowerCase())}</b>.</p>
     <div class="note ${fonte === 'tipica' ? 'ipotesi' : ''}">${FONTE_TXT[fonte]}</div>
     <div class="ctab">${parti.map((p, n) => { const c = COLORI[p.colore] || COLORI.grigio; const cod = metodo === 'marker' ? c.marker : c.tamiya;
       const lineHex = cod ? { '87131': '#151515', '87133': '#5b5d61', '87140': '#4a2c1c', '87209': '#8a4b1f', GM301: '#151515', GM302: '#5b5d61', GM303: '#4a2c1c', GM311: '#1d2f6b', GM312: '#b35a17', GM313: '#4f4a30' }[cod] : null;
@@ -438,7 +455,8 @@ function viewGuida(id) {
     <div class="row" style="margin-top:22px"><button class="btn pri" data-tab="step">Avanti: gli step →</button></div>`;
   } else if (TAB === 'step') {
     const fasi = FASI.filter(f => tutti.some(p => p.fase === f.id));
-    body = `<div class="note">Legenda: <span class="chip ok">✓</span> ce l'hai, <span class="chip wait">◷</span> in arrivo, <span class="chip no">✕</span> ti manca, <span class="chip casa">⌂</span> cosa che hai in casa.</div><p class="lead">Spunta ogni step quando lo finisci. Quando completi una fase, aggiorno da solo lo stato del kit nell'Hangar.</p>
+    if (!tutti.length) body = `<div class="empty">Su questo kit hai scelto di non fare altre fasi: per l'app è <b>finito</b>. Puoi cambiare idea nella scheda <button class="linkbtn" data-tab="metodo">Metodo</button>.</div>`;
+    else body = `<div class="note">Legenda: <span class="chip ok">✓</span> ce l'hai, <span class="chip wait">◷</span> in arrivo, <span class="chip no">✕</span> ti manca, <span class="chip casa">⌂</span> cosa che hai in casa.</div><p class="lead">Spunta ogni step quando lo finisci. Quando completi una fase, aggiorno da solo lo stato del kit nell'Hangar.</p>
     ${fasi.map((f, fi) => { const ps = tutti.filter(p => p.fase === f.id), d = ps.filter(p => fatti.has(p.id)).length, open = d < ps.length;
       return `<details class="fase brk ${d === ps.length ? 'compl' : ''}" ${open && fasi.slice(0, fi).every(ff => tutti.filter(p => p.fase === ff.id).every(p => fatti.has(p.id))) ? 'open' : ''}>
       <summary><span class="fn">${String(fi + 1).padStart(2, '0')}</span><b>${esc(f.nome)}</b><span class="fb"><i style="width:${d / ps.length * 100}%"></i></span><span class="muted">${d}/${ps.length}</span></summary>
@@ -453,19 +471,37 @@ function viewGuida(id) {
   return head(ring) + `<button class="askfab" data-chiedikit="${esc(k.id)}" aria-label="Chiedi alla guida">${icoSez('aiuto', 22)}<span>Chiedi</span></button><nav class="tabs">${tabs.map(([id, n, l]) => `<button class="${TAB === id ? 'on' : ''}" data-tab="${id}"><span>${n}</span>${l}</button>`).join('')}</nav><div class="tabbody">${body}</div>`;
 }
 
-async function salvaGuida(k, guida) {
+// Quali fasi fare su questo kit (puoi togliere panel lining, decal e top coat)
+function sceltaFasi(k) {
+  if (k.tipo === 'figure') return '';
+  const s = saltate(k);
+  return `<div class="fasisel"><div class="code">COSA VUOI FARE SU QUESTO KIT</div><div class="fsg">${FASI_OPZIONALI.map(f => { const on = !s.has(f.id);
+    return `<button class="fsel ${on ? 'on' : ''}" data-salta="${f.id}" data-kid="${esc(k.id)}" role="switch" aria-checked="${on}"><span class="fchk">${on ? '✓' : ''}</span><span><b>${f.nome}</b><small>${f.desc}</small></span></button>`; }).join('')}</div>
+    <p class="muted small">Togli le fasi che non vuoi fare: avanzamento, Home e lista della spesa si adattano da soli.</p></div>`;
+}
+async function salvaGuida(k, guida, forza = false) {
   const prima = k.stato;
-  const metodo = guida.metodo, tutti = passi(k, metodo), fatti = new Set(guida.fatti);
-  // Stato automatico: decide l'ultima fase completata, in ordine (solo se hai spuntato almeno uno step)
+  const kk = { ...k, guida }, metodo = guida.metodo, tutti = passi(kk, metodo), fatti = new Set(guida.fatti);
+  const finito = tutti.every(p => fatti.has(p.id)); // vero anche se non resta nessuna fase da fare
+  // Stato automatico: decide l'ultima fase completata, in ordine (solo se hai spuntato almeno uno step o cambiato le fasi)
   let stato = k.stato;
-  if (k.stato !== 'in_arrivo' && fatti.size) {
-    let ultimo = tutti.some(p => p.fase === 'montaggio') ? 'in_montaggio' : 'montato';
+  if (k.stato !== 'in_arrivo' && (fatti.size || forza)) {
+    let ultimo = giaMontato(k) ? 'montato' : fatti.size ? 'in_montaggio' : k.stato;
     for (const f of FASI) { const ps = tutti.filter(p => p.fase === f.id); if (!ps.length) continue; if (ps.every(p => fatti.has(p.id))) ultimo = f.stato; else break; }
-    stato = ultimo;
+    stato = finito ? 'top_coat' : ultimo;
   }
   await api('kit/' + k.id, { method: 'PATCH', body: { guida, ...(stato !== prima ? { stato } : {}) } });
   await reload();
-  if (stato !== prima && statoIdx(stato) > statoIdx(prima)) toast(`Fase completata · ${STATI[statoIdx(stato)].nome}`, true);
+  if (stato !== prima && statoIdx(stato) > statoIdx(prima)) { faseCompletata(stato === 'top_coat' && saltate(kk).size ? 'Kit finito' : STATI[statoIdx(stato)].nome); }
+}
+// Animazione e suono quando completi una fase
+function faseCompletata(nome) {
+  suona('fase');
+  if (FERMO()) return toast(`Fase completata · ${nome}`, true);
+  $('.fasefx')?.remove();
+  const d = document.createElement('div'); d.className = 'fasefx'; d.setAttribute('role', 'status');
+  d.innerHTML = `<div class="ff-in"><span class="ff-code">FASE COMPLETATA</span><b>${esc(nome)}</b><i class="ff-bar"></i></div>`;
+  document.body.append(d); d.onclick = () => d.remove(); setTimeout(() => d.remove(), 2300);
 }
 
 // Colori del kit per il panel lining: prima quelli scelti da te, poi i "Colori principali" scritti nella scheda,
@@ -633,26 +669,54 @@ function openModProdotto(id) {
 }
 
 // ---------- SPESE ----------
+// Grafico a colonne impilate: quanto hai speso ogni mese, diviso tra kit, materiali e spese extra
+const SERIE_SPESA = [['kit', 'Kit e figure', 'var(--s1)'], ['mat', 'Materiali e attrezzi', 'var(--s2)'], ['ext', 'Spedizioni, tasse, commissioni', 'var(--s3)']];
+function graficoMesi(mesi) {
+  if (!mesi.length) return '';
+  const max = Math.max(...mesi.map(m => m.tot), 1), passo = [10, 20, 25, 50, 100, 200, 250, 500, 1000].find(x => max / x <= 4) || 1000, top = Math.ceil(max / passo) * passo;
+  const ticks = Array.from({ length: top / passo + 1 }, (_, i) => i * passo);
+  const nome = m => new Date(m + '-15').toLocaleDateString('it-IT', { month: 'short' }).replace('.', '') + (mesi.length > 6 ? '' : ' ' + m.slice(2, 4));
+  return `<figure class="gmesi" role="img" aria-label="Spesa per mese, divisa per tipo">
+    <div class="gplot" style="--n:${mesi.length}">
+      <div class="gassi">${ticks.map(t => `<div class="gtick" style="--y:${t / top * 100}%"><span>${t ? eur(t).replace(',00', '') : '0'}</span></div>`).join('')}</div>
+      <div class="gcols">${mesi.map((m, i) => `<button class="gcol ${i === 0 ? 'primo' : i === mesi.length - 1 ? 'ultimo' : ''}" aria-label="${esc(new Date(m.mese + '-15').toLocaleDateString('it-IT', { month: 'long', year: 'numeric' }))}: ${eur(m.tot)}">
+        <span class="gstack" style="--h:${m.tot / top * 100}%">${SERIE_SPESA.filter(([id]) => m[id] > 0.005).map(([id, , c]) => `<i style="--c:${c};flex:${m[id]}"></i>`).join('')}</span>
+        <span class="gval">${eur(m.tot).replace(',00', '')}</span>
+        <span class="gtt"><b>${esc(new Date(m.mese + '-15').toLocaleDateString('it-IT', { month: 'long', year: 'numeric' }))}</b>${SERIE_SPESA.map(([id, n, c]) => `<span><i style="--c:${c}"></i>${n}<em>${eur(m[id])}</em></span>`).join('')}<span class="gtt-tot">Totale<em>${eur(m.tot)}</em></span></span>
+        <span class="glab">${esc(nome(m.mese))}</span></button>`).join('')}</div>
+    </div>
+    <figcaption class="glegenda">${SERIE_SPESA.map(([, n, c]) => `<span><i style="--c:${c}"></i>${n}</span>`).join('')}</figcaption></figure>`;
+}
+function barraComposizione(v, tot) {
+  return `<div class="gcomp" role="img" aria-label="Divisione della spesa">${SERIE_SPESA.filter(([id]) => v[id] > 0.005).map(([id, n, c]) => `<i style="--c:${c};flex:${v[id]}" title="${esc(n)}: ${eur(v[id])}"></i>`).join('')}</div>
+    <div class="gcomp-leg">${SERIE_SPESA.map(([id, n, c]) => `<div><i style="--c:${c}"></i><span>${n}</span><b>${eur(v[id])}</b><small>${Math.round(v[id] / tot * 100)}%</small></div>`).join('')}</div>`;
+}
 function viewSpese() {
   const tot = DB.ordini.reduce((a, o) => a + o.totale_eur, 0) || 1;
   const kit = DB.righe.filter(r => r.tipo === 'kit').reduce((a, r) => a + r.totale_eur, 0);
   const mat = DB.righe.filter(r => r.tipo === 'materiale').reduce((a, r) => a + r.totale_eur, 0);
   const extra = tot - kit - mat;
   const perNeg = {}; DB.ordini.forEach(o => perNeg[o.negozio_id] = (perNeg[o.negozio_id] || 0) + o.totale_eur);
-  const perMese = {}; DB.ordini.forEach(o => { const m = o.data.slice(0, 7); perMese[m] = (perMese[m] || 0) + o.totale_eur; });
   const perCat = {}; DB.righe.filter(r => r.tipo === 'materiale').forEach(r => { const c = DB.prodotti.find(p => p.id === r.prodotto_id)?.categoria || 'Altro'; perCat[c] = (perCat[c] || 0) + r.totale_eur; });
+  const mm = {};
+  DB.ordini.forEach(o => { const m = o.data.slice(0, 7), x = mm[m] ||= { mese: m, kit: 0, mat: 0, ext: 0, tot: 0, n: 0 };
+    const rr = DB.righe.filter(r => r.ordine_id === o.id), k = rr.filter(r => r.tipo === 'kit').reduce((a, r) => a + r.totale_eur, 0), ma = rr.filter(r => r.tipo === 'materiale').reduce((a, r) => a + r.totale_eur, 0);
+    x.kit += k; x.mat += ma; x.ext += Math.max(0, o.totale_eur - k - ma); x.tot += o.totale_eur; x.n++; });
+  const mesi = Object.values(mm).sort((a, b) => a.mese.localeCompare(b.mese)).slice(-12);
   const bars = (obj, label) => { const e = Object.entries(obj).sort((a, b) => b[1] - a[1]); const max = Math.max(...e.map(x => x[1]), 1);
     return `<div class="bars">${e.map(([k, v], n) => `<div class="bar" title="${esc(label(k))}: ${eur(v)} (${Math.round(v / tot * 100)}% del totale)"><span>${esc(label(k))}</span><div class="track2"><div class="fill" style="--w:${v / max * 100}%;--i:${n}"></div></div><span class="val">${eur(v)}</span></div>`).join('')}</div>`; };
-  const mesi = Object.entries(perMese).sort();
   const hasStime = DB.ordini.some(o => o.valuta !== 'EUR');
+  const media = mesi.length ? mesi.reduce((a, m) => a + m.tot, 0) / mesi.length : 0;
   return `${titolo('SYS·05 / ACQUISTI', 'ACQUISTI', '', 'Quanto hai speso finora, e dove. Tutto in euro.')}${sottoAcquisti('spese')}
-  <div class="tiles">${tile('Totale speso', tot, '', 'eur')}${tile('Kit e figure', kit, Math.round(kit / tot * 100) + '%', 'eur')}${tile('Materiali e attrezzi', mat, Math.round(mat / tot * 100) + '%', 'eur')}${tile('Spedizioni, tasse, commissioni', extra, Math.round(extra / tot * 100) + '%', 'eur')}</div>
+  <div class="tiles">${tile('Totale speso', tot, '', 'eur')}${tile('Media al mese', media, mesi.length + (mesi.length === 1 ? ' mese' : ' mesi'), 'eur')}${tile('Ordini', DB.ordini.length)}${tile('Kit e figure', DB.kit.length)}</div>
   ${hasStime ? `<div class="note ipotesi">Gli ordini in yen sono convertiti con un cambio stimato. Puoi correggerlo nella pagina Ordini.</div>` : ''}
-  <div class="cols"><div><h2>Per negozio</h2>${bars(perNeg, id => negozio(id).nome)}</div>
-  <div><h2>Materiali per categoria</h2>${bars(perCat, c => c)}</div></div>
-  <h2>Per mese</h2><div class="panel"><table class="table"><thead><tr><th>Mese</th><th class="n">Ordini</th><th class="n">Speso</th></tr></thead><tbody>
-  ${mesi.map(([m, v]) => `<tr><td>${new Date(m + '-15').toLocaleDateString('it-IT', { month: 'long', year: 'numeric' })}</td><td class="n">${DB.ordini.filter(o => o.data.startsWith(m)).length}</td><td class="n">${eur(v)}</td></tr>`).join('')}
-  </tbody></table></div>`;
+  <section class="gcard brk"><h2>${icoSez('grafico', 18)} Mese per mese</h2><p class="muted small">Tocca o passa sopra una colonna per i dettagli.</p>${graficoMesi(mesi)}</section>
+  <section class="gcard brk"><h2>Dove vanno i soldi</h2>${barraComposizione({ kit, mat, ext: extra }, tot)}</section>
+  <div class="cols"><div class="gcard brk"><h2>Per negozio</h2>${bars(perNeg, id => negozio(id).nome)}</div>
+  <div class="gcard brk"><h2>Materiali per categoria</h2>${bars(perCat, c => c)}</div></div>
+  <details class="mini"><summary>Vedi i numeri in tabella</summary><div class="panel tw"><table class="table"><thead><tr><th>Mese</th><th class="n">Ordini</th><th class="n">Kit</th><th class="n">Materiali</th><th class="n">Extra</th><th class="n">Totale</th></tr></thead><tbody>
+  ${mesi.map(m => `<tr><td>${new Date(m.mese + '-15').toLocaleDateString('it-IT', { month: 'long', year: 'numeric' })}</td><td class="n">${m.n}</td><td class="n">${eur(m.kit)}</td><td class="n">${eur(m.mat)}</td><td class="n">${eur(m.ext)}</td><td class="n"><b>${eur(m.tot)}</b></td></tr>`).join('')}
+  </tbody></table></div></details>`;
 }
 
 // ---------- HOME ----------
@@ -670,46 +734,177 @@ function prossimoPasso(k) {
   const p = passi(k, metodo).find(x => !fatti.has(x.id));
   return p ? { ...p, faseNome: FASI.find(f => f.id === p.fase)?.nome } : null;
 }
+// Il disegno della Home secondo le impostazioni (Gundam a linee, il tuo logo, una tua immagine o niente)
+function heroHome() {
+  const H = imp().home, src = H.disegno === 'mio' ? H.sfondo : DISEGNI[H.disegno]?.src;
+  if (!src) return '<div class="home-hero vuoto" aria-hidden="true"></div>';
+  return `<div class="home-hero st-${H.stile} ds-${H.disegno}" aria-hidden="true" style="--hero:url('${esc(src)}')">
+    ${H.stile === 'linee' ? `<img src="${esc(src)}" alt="" decoding="async">` : '<div class="hero-tinta"></div>'}<span class="hero-scan"></span></div>`;
+}
 function viewHome() {
-  const k = kitInEvidenza(), pr = k && progresso(k), nx = prossimoPasso(k), o = k && ordineDi(k), i = k ? statoIdx(k.stato) : -1;
+  const H = imp().home;
+  const k = H.evidenza ? kitInEvidenza() : null, pr = k && progresso(k), nx = prossimoPasso(k), o = k && ordineDi(k);
   const attivi = DB.kit.filter(x => x.tipo !== 'figure' && x.stato !== 'top_coat');
   const daComprare = fabbisogno(attivi).filter(x => !x.ok).length;
+  const consigli = consigliati(DB, partiDi, DB.consigli || {}).filter(c => !c.stato).length;
   const arrivo = DB.kit.filter(x => x.stato === 'in_arrivo').length + DB.ordini.filter(x => x.stato === 'in_arrivo' && !DB.kit.some(y => y.ordine_id === x.id)).length;
   const ora = new Date().getHours(), saluto = ora < 6 ? 'Buonanotte' : ora < 13 ? 'Buongiorno' : ora < 18 ? 'Buon pomeriggio' : 'Buonasera';
-  const card = !k ? `<section class="evid brk"><div class="ev-lab">${icoSez('hangar', 14)} KIT IN EVIDENZA</div>
+  const card = !H.evidenza ? '' : !k ? `<section class="evid brk"><div class="ev-lab">${icoSez('hangar', 14)} KIT IN EVIDENZA</div>
       <p class="lead">Non hai ancora kit nell'hangar. Carica una fattura o aggiungine uno a mano.</p><div class="row"><button class="btn pri" data-fab>＋ Aggiungi</button></div></section>`
     : `<section class="evid brk">
       <div class="ev-top"><span class="ev-lab"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M9 4h6l-1 6 3 3H7l3-3z"/><path d="M12 13v7"/></svg> KIT IN EVIDENZA</span><button class="linkbtn" data-scegliev>Cambia</button></div>
       <div class="ev-kit"><a class="ev-img" href="#/hangar/${esc(k.id)}">${kitImg(k)}</a>
         <div class="ev-info"><div class="ev-nome">${esc(k.nome)}</div><div class="muted small">${esc([k.marca, k.scala, nomeStato(k)].filter(Boolean).join(' · '))}</div>
-        ${k.tipo === 'figure' ? '' : `<div class="ev-track">${STATI.slice(2).map((s, j) => `<i class="${j + 2 <= i ? 'on' : ''}" title="${esc(s.nome)}"></i>`).join('')}</div>`}</div></div>
+        ${k.tipo === 'figure' ? '' : `<div class="ev-track">${traccia(k)}</div>`}</div></div>
       ${k.stato === 'in_arrivo' ? `<div class="ev-next"><span class="k">IN ARRIVO</span><b>${o?.arrivo_previsto ? 'Previsto per il ' + dataIt(o.arrivo_previsto) : 'Ancora in viaggio'}</b><span class="muted small">Intanto puoi preparare la guida e la lista della spesa.</span></div>` : ''}
       ${nx ? `<div class="ev-next"><span class="k">PROSSIMO STEP · ${esc((nx.faseNome || '').toUpperCase())}${pr ? ` · ${pr.fatti}/${pr.totale}` : ''}</span><b>${esc(nx.titolo)}</b></div>
         <a class="btn pri big" href="#/guida/${esc(k.id)}/step/${esc(nx.id)}">Riprendi da qui →</a>`
       : k.tipo === 'figure' ? `<a class="btn big" href="#/guida/${esc(k.id)}">Consigli di cura →</a>`
       : `<div class="ev-next"><span class="k">COMPLETATO</span><b>Tutti gli step sono fatti. Bel lavoro!</b></div><a class="btn big" href="#/guida/${esc(k.id)}">Apri la guida →</a>`}
     </section>`;
-  return `<section class="home">
-    <div class="home-hero" aria-hidden="true"><img src="/img/hero-linee.webp" alt="" decoding="async"></div>
-    <div class="home-saluto"><span>SYS·00 / PLANCIA</span><b>${saluto}${DB.meta?.nome ? ', ' + esc(DB.meta.nome) : ''}</b></div>
+  return `<section class="home ${H.evidenza ? '' : 'solo-disegno'} ${H.numeri ? '' : 'senza-numeri'}">
+    ${heroHome()}
+    ${H.saluto ? `<div class="home-saluto"><span>SYS·00 / PLANCIA</span><b>${saluto}${DB.meta?.nome ? ', ' + esc(DB.meta.nome) : ''}</b></div>` : ''}
     ${card}
-    <div class="home-stat">
+    ${H.numeri ? `<div class="home-stat">
       <a class="hs brk" href="#/hangar"><b>${arrivo}</b><span>in arrivo</span></a>
       <a class="hs brk" href="#/spesa"><b>${daComprare}</b><span>da comprare</span></a>
-      <a class="hs brk" href="#/desideri"><b>${(DB.desideri || []).length}</b><span>nei desideri</span></a>
-    </div></section>`;
+      <a class="hs brk" href="#/consigliati"><b>${consigli}</b><span>consigliati</span></a>
+    </div>` : ''}</section>`;
 }
 function openScegliEvidenza() {
   const cur = kitInEvidenza()?.id;
   openDrawer(`<button class="btn small x" data-close>Chiudi ✕</button><div class="code">HOME</div><h1><b>Kit in evidenza</b></h1>
     <p class="sub">Scegli il kit da tenere in prima pagina: con "Riprendi da qui" torni subito allo step dove eri rimasto.</p>
-    <div class="scegli">${DB.kit.map(k => `<button class="sk brk ${k.id === cur ? 'on' : ''}" data-evidenza="${esc(k.id)}"><span class="sk-img">${kitImg(k)}</span><span><b>${esc(k.nome)}</b><small>${esc(nomeStato(k) || '')}</small></span>${k.id === cur ? '<span class="sk-ok">✓</span>' : ''}</button>`).join('')}</div>`);
+    <div class="scegli"><button class="sk brk ${imp().home.evidenza ? '' : 'on'}" data-noevid><span class="sk-img sk-vuoto">${icoSez('home', 26)}</span><span><b>Nessun kit</b><small>Solo il disegno, senza scorciatoie</small></span>${imp().home.evidenza ? '' : '<span class="sk-ok">✓</span>'}</button>${DB.kit.map(k => `<button class="sk brk ${imp().home.evidenza && k.id === cur ? 'on' : ''}" data-evidenza="${esc(k.id)}"><span class="sk-img">${kitImg(k)}</span><span><b>${esc(k.nome)}</b><small>${esc(nomeStato(k) || '')}</small></span>${imp().home.evidenza && k.id === cur ? '<span class="sk-ok">✓</span>' : ''}</button>`).join('')}</div>`);
+}
+
+// ---------- IMPOSTAZIONI ----------
+let IMP_SALVO = null;
+function salvaImp(patch) {
+  const att = imp(), n = { ...att, ...patch, home: { ...att.home, ...(patch.home || {}) } };
+  applicaImp(n);
+  clearTimeout(IMP_SALVO); IMP_SALVO = setTimeout(async () => { IMP_SALVO = null; try { await api('impostazioni', { method: 'PUT', body: n }); DB.impostazioni = n; } catch (e) { toast(e.message); } }, 450);
+}
+const opz = (nome, val, lista, render) => `<div class="opz" role="radiogroup">${Object.entries(lista).map(([id, o]) => `<button class="op ${val === id ? 'on' : ''}" role="radio" aria-checked="${val === id}" data-imp="${nome}" data-v="${id}">${render(id, o)}</button>`).join('')}</div>`;
+const interruttore = (nome, on, testo, sotto = '') => `<button class="swi ${on ? 'on' : ''}" role="switch" aria-checked="${on}" data-impsw="${nome}"><span class="swi-t"><b>${testo}</b>${sotto ? `<small>${sotto}</small>` : ''}</span><i></i></button>`;
+function viewImpostazioni() {
+  const I = imp(), H = I.home;
+  return `${titolo('SYS·09 / IMPOSTAZIONI', 'IMPOSTAZIONI', '', 'Personalizza l\'app: colori, carattere, Home, animazioni e suoni. Valgono su telefono e PC.')}
+  <section class="impsez brk"><h2>Tema</h2>
+    ${opz('tema', I.tema, TEMI, (id, t) => `<span class="tema-sw" style="--b:${t.v.bg || '#121213'};--c:${t.v.card || '#1f1f21'};--l:${t.v.line2 || '#48484c'}"><i></i><i></i><i></i></span><b>${t.nome}</b><small>${t.desc}</small>`)}
+  </section>
+  <section class="impsez brk"><h2>Colore principale</h2><p class="muted small">Pulsanti, evidenze e barre di avanzamento.</p>
+    ${opz('accento', I.accento, ACCENTI, (id, a) => `<span class="acc-sw" style="--a:${a.hex}"></span><b>${a.nome}</b>`)}
+  </section>
+  <section class="impsez brk"><h2>Stile di scrittura</h2>
+    ${opz('carattere', I.carattere, CARATTERI, (id, c) => `<span class="font-es" style="font-family:${c.tit}, sans-serif">Barbatos</span><span class="font-cp" style="font-family:${c.font}, sans-serif">${c.nome} · ${c.desc}</span>`)}
+    <h3>Grandezza del testo</h3>${opz('testo', I.testo, TESTI, (id, t) => `<b style="font-size:${13 * t.z}px">Aa</b><small>${t.nome}</small>`)}
+  </section>
+  <section class="impsez brk"><h2>Home</h2>
+    <h3>Disegno di sfondo</h3>
+    ${opz('home.disegno', H.disegno, DISEGNI, (id, d) => `<span class="dis-pv">${id === 'mio' ? (H.sfondo ? `<img src="${esc(H.sfondo)}" alt="">` : '<span>＋</span>') : d.src ? `<img src="${d.src}" alt="">` : '<span>—</span>'}</span><b>${d.nome}</b>`)}
+    <div class="row"><label class="btn small">🖼 ${H.sfondo ? 'Cambia la tua immagine' : 'Carica una tua immagine'}<input type="file" accept="image/*" hidden data-heroimg></label>
+      <span class="muted small">La trasformo in un disegno a linee, come quello del Gundam.</span></div>
+    <h3>Stile del disegno</h3>${opz('home.stile', H.stile, STILI, (id, st) => `<span class="sti-pv st-${id}" style="--hero:url('${esc(H.disegno === 'mio' && H.sfondo ? H.sfondo : '/img/hero-linee.webp')}')"><i></i></span><b>${st.nome}</b>`)}
+    <h3>Cosa mostrare</h3>
+    <div class="swis">${interruttore('home.evidenza', H.evidenza, 'Kit in evidenza', 'La scheda con "Riprendi da qui"')}
+    ${interruttore('home.numeri', H.numeri, 'Numeri rapidi', 'In arrivo, da comprare, consigliati')}
+    ${interruttore('home.saluto', H.saluto, 'Saluto', 'Buongiorno / Buonasera in alto')}</div>
+  </section>
+  <section class="impsez brk"><h2>Animazioni</h2>${opz('animazioni', I.animazioni, ANIMAZIONI, (id, a) => `<b>${a.nome}</b><small>${a.desc}</small>`)}</section>
+  <section class="impsez brk"><h2>Suoni</h2>
+    <div class="swis">${interruttore('suoni', I.suoni, 'Suoni della plancia', 'Bip, conferme e il "fase completata", tutti originali')}</div>
+    <label class="vol ${I.suoni ? '' : 'off'}">${icoSez('suono', 20)}<input type="range" min="0" max="1" step="0.05" value="${I.volume}" data-volume aria-label="Volume"><span>${Math.round(I.volume * 100)}%</span></label>
+    <div class="row">${[['tap', 'Tocco'], ['conferma', 'Step fatto'], ['fase', 'Fase completata'], ['avvio', 'Avvio']].map(([id, n]) => `<button class="btn small" data-prova="${id}">▶ ${n}</button>`).join('')}</div>
+  </section>
+  <section class="impsez brk"><h2>Account e app</h2><div class="row"><button class="btn small" data-account>Sincronizzazione, installazione e novità</button>
+    <button class="btn small" data-impreset>Torna alle impostazioni di base</button></div></section>`;
+}
+
+// Trasforma una foto in un disegno a linee bianche su trasparente (come lo sfondo del Gundam)
+async function lineeDaImmagine(file, soglia = .5) {
+  const img = await createImageBitmap(file);
+  const sc = Math.min(1, 1100 / Math.max(img.width, img.height));
+  const w = Math.round(img.width * sc), h = Math.round(img.height * sc);
+  const c = Object.assign(document.createElement('canvas'), { width: w, height: h }), g = c.getContext('2d', { willReadFrequently: true });
+  g.filter = 'grayscale(1) blur(1.2px)'; g.drawImage(img, 0, 0, w, h); g.filter = 'none';
+  const src = g.getImageData(0, 0, w, h), d = src.data, Y = new Float32Array(w * h);
+  for (let i = 0; i < w * h; i++) Y[i] = d[i * 4];
+  const M = new Float32Array(w * h); let max = 1;
+  for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) {
+    const i = y * w + x;
+    const gx = -Y[i - w - 1] - 2 * Y[i - 1] - Y[i + w - 1] + Y[i - w + 1] + 2 * Y[i + 1] + Y[i + w + 1];
+    const gy = -Y[i - w - 1] - 2 * Y[i - w] - Y[i - w + 1] + Y[i + w - 1] + 2 * Y[i + w] + Y[i + w + 1];
+    const m = Math.hypot(gx, gy); M[i] = m; if (m > max) max = m;
+  }
+  // soglia sulla distribuzione dei bordi: più "dettaglio" = più linee
+  const campione = Array.from(M.filter((_, i) => i % 7 === 0)).sort((a, b) => a - b);
+  const t = campione[Math.floor(campione.length * (.97 - soglia * .14))] || max * .2;
+  const out = g.createImageData(w, h);
+  for (let i = 0; i < w * h; i++) { const v = M[i] < t ? 0 : Math.min(1, (M[i] - t) / (t * 1.2 + 1)); const a = Math.round(255 * Math.pow(v, .7)); out.data[i * 4] = out.data[i * 4 + 1] = out.data[i * 4 + 2] = 240; out.data[i * 4 + 3] = a; }
+  g.putImageData(out, 0, 0);
+  return c;
+}
+async function openHeroImg(file) {
+  if (!file) return;
+  let soglia = .5, tela = null;
+  openDrawer(`<button class="btn small x" data-close>Chiudi ✕</button><div class="code">HOME</div><h1><b>Il tuo disegno</b></h1>
+    <p class="sub">Trasformo l'immagine in linee bianche. Muovi il cursore per avere più o meno dettagli.</p>
+    <div class="heropv" id="heropv"><span class="muted">Elaboro…</span></div>
+    <label class="vol">Dettaglio<input type="range" min="0" max="1" step="0.05" value="${soglia}" id="herosoglia"></label>
+    <div class="row"><button class="btn pri" id="herousa" disabled>Usa come sfondo della Home</button></div>`);
+  const disegna = async () => { tela = await lineeDaImmagine(file, soglia); const pv = $('#heropv'); if (!pv) return; pv.innerHTML = ''; pv.append(tela); $('#herousa').disabled = false; };
+  try { await disegna(); } catch { $('#heropv').innerHTML = '<span class="muted">Non riesco a leggere questa immagine. Prova con un JPG o PNG.</span>'; return; }
+  let t; $('#herosoglia').oninput = e => { soglia = +e.target.value; clearTimeout(t); t = setTimeout(disegna, 120); };
+  $('#herousa').onclick = async () => {
+    $('#herousa').disabled = true; toast('Salvo il disegno…');
+    try {
+      const dataUrl = tela.toDataURL('image/webp', .9);
+      const r = await api('impostazioni/sfondo', { method: 'POST', body: { dataUrl } });
+      applicaImp(r); await reload(); closeDrawer(); suona('conferma'); toast('Nuovo sfondo della Home'); location.hash = '#/home';
+    } catch (e) { suona('errore'); toast(e.message); $('#herousa').disabled = false; }
+  };
+}
+
+// ---------- ACQUISTI CONSIGLIATI ----------
+// Kit con lo stesso motivo: li raggruppo per non ripetere la stessa frase
+const gruppiMotivo = l => { const m = new Map(); l.forEach(x => { if (!m.has(x.motivo)) m.set(x.motivo, []); m.get(x.motivo).push(x.k); }); return [...m]; };
+const nomeCorto = n => String(n).replace(/^GUNDAM\s*-\s*/i, '').replace(/^Sentinel\s+Plaiobot\s+Tengen\s+Toppa\s+/i, 'Plaiobot ').trim();
+function viewConsigliati() {
+  const st = DB.consigli || {}, lista = consigliati(DB, partiDi, st);
+  const da = lista.filter(c => !c.stato), fatti = lista.filter(c => c.stato);
+  const card = (c, n) => {
+    const pr = PRIORITA[c.priorita][0];
+    return `<article class="cons brk ${c.stato ? 'fatto' : ''}" style="--i:${n}">
+      <div class="cons-top"><span class="cons-ico">${icoOggettoCol(c.ico, c.col, 30)}</span>
+        <div class="cons-nome"><span class="cons-pr pr-${c.priorita}">${pr}</span><b>${esc(c.nome)}</b><span class="muted small">${esc(c.codice)} · circa ${eur(c.prezzo)}</span></div></div>
+      ${c.stato === 'ce_l_ho' ? `<div class="cons-ok">✓ Ce l'hai già${c.posseduto ? `: <b>${esc(c.posseduto.nome)}</b>` : ''}</div>` : c.stato === 'desideri' ? '<div class="cons-ok">★ Nella lista desideri</div>' : ''}
+      <p class="cons-perche"><span class="k">PERCHÉ</span>${esc(c.perche)}</p>
+      ${c.kit.length ? `<div class="cons-kit"><span class="k">SUI TUOI KIT</span>${gruppiMotivo(c.kit).map(([motivo, kk]) => `<div class="ck"><div class="ck-kit">${kk.map(k => `<a href="#/guida/${esc(k.id)}">${esc(nomeCorto(k.nome))}</a>`).join('')}</div><small>${esc(motivo)}</small></div>`).join('')}</div>` : ''}
+      <div class="row">${c.stato ? `<button class="btn small" data-consst="${c.id}" data-v="">Rimetti tra i consigliati</button>` : `
+        <button class="btn small pri" data-consdes="${c.id}">★ Aggiungi ai desideri</button>
+        <button class="btn small" data-consst="${c.id}" data-v="ce_l_ho">Ce l'ho già</button>
+        <a class="btn small" target="_blank" rel="noopener" href="https://www.google.com/search?q=${encodeURIComponent(c.codice + ' ' + c.nome)}&tbm=shop">Cerca il prezzo ↗</a>
+        <button class="linkbtn" data-consst="${c.id}" data-v="nascosto">Non mi interessa</button>`}</div></article>`;
+  };
+  return `${titolo('SYS·07 / CONSIGLIATI', 'ACQUISTI', 'CONSIGLIATI', 'Cosa ti conviene comprare per lavorare meglio sui tuoi kit, perché, e su quali kit lo useresti. Si aggiorna da solo quando aggiungi kit o materiali.')}
+  ${da.length ? `<div class="conslist">${da.map(card).join('')}</div>` : '<div class="empty">Hai già tutto quello che ti consiglierei per i tuoi kit. 👍</div>'}
+  ${fatti.length ? `<details class="mini cons-arch"><summary>Già sistemati (${fatti.length})</summary><div class="conslist">${fatti.map(card).join('')}</div></details>` : ''}
+  <div class="note">I prezzi sono indicativi. Con "Aggiungi ai desideri" il prodotto va nella lista desideri, dove puoi incollare i link dei negozi e confrontare prezzo e spedizione.</div>`;
+}
+// I consigli di un kit, per la scheda Metodo della guida
+function consigliKit(k) {
+  const l = consigliati(DB, partiDi, DB.consigli || {}).filter(c => !c.stato && c.kit.some(x => x.k.id === k.id));
+  if (!l.length) return '';
+  return `<h2>Per fare meglio questo kit</h2><div class="ckit">${l.map(c => `<a class="ckr brk" href="#/consigliati"><span class="cons-ico">${icoOggettoCol(c.ico, c.col, 24)}</span><span><b>${esc(c.nome)}</b><small>${esc(c.kit.find(x => x.k.id === k.id).motivo)}</small></span><span class="cons-pr pr-${c.priorita}">${PRIORITA[c.priorita][0]}</span></a>`).join('')}</div>`;
 }
 
 // ---------- CHIEDI ALLA GUIDA ----------
 const md = t => esc(t).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>');
 let CHAT = { kit: null, msg: [] };
 function rispostaHtml(r, k, metodo) {
+  if (!k) { if (r.tipo === 'faq') return md(r.f.a); if (r.tipo === 'panico') return `<b>${esc(r.a.titolo)}</b><br>${esc(r.a.soluzione)}`; return `<b>${esc(r.s.titolo)}</b><br>${esc(r.s.testo)}`; }
   const ids = new Set(passi(k, metodo).map(p => p.id));
   const vai = (passo, tab, testo) => passo && ids.has(passo) ? `<a class="vai" href="#/guida/${esc(k.id)}/step/${esc(passo)}">Vai allo step: <b>${esc(testo)}</b><span>→</span></a>`
     : tab ? `<a class="vai" href="#/guida/${esc(k.id)}/${tab}">Apri la scheda <b>${{ colori: 'Colori', metodo: 'Metodo', panico: 'Anti-panico', step: 'Step' }[tab]}</b><span>→</span></a>` : '';
@@ -717,36 +912,82 @@ function rispostaHtml(r, k, metodo) {
   if (r.tipo === 'passo') return `<b>${esc(r.s.titolo)}</b><br>${esc(r.s.testo)}${vai(r.s.id, 'step', r.s.titolo)}`;
   return `<b>${esc(r.a.titolo)}</b><br>${esc(r.a.soluzione)}${vai(null, 'panico')}`;
 }
-function chiedi(testo) {
-  const k = DB.kit.find(x => x.id === CHAT.kit); if (!k || !testo.trim()) return;
-  const metodo = k.guida?.metodo || consiglia(k).metodo, r = cercaGuida(testo, k, metodo);
-  CHAT.msg.push({ io: true, t: esc(testo.trim()) });
-  if (!r.length) CHAT.msg.push({ t: 'Non ho trovato una risposta nella guida. Prova con parole più semplici (es. "decal", "spray", "sbavatura") oppure tocca una delle domande qui sotto.' });
-  else {
-    CHAT.msg.push({ t: rispostaHtml(r[0], k, metodo) });
-    if (r.length > 1) CHAT.msg.push({ altri: r.slice(1, 3).map(x => x.f?.q || x.s?.titolo || x.a?.titolo) });
+// Risposte "calcolate" sui tuoi dati: colori del kit, cosa comprare, a che punto sei, quanto hai speso
+function intenti(testo, k) {
+  const t = testo.toLowerCase(), out = [];
+  const metodo = k && (k.guida?.metodo || consiglia(k)?.metodo);
+  if (k && k.tipo !== 'figure' && /(colore|pennarell|marker|panel|linea|liquido)/.test(t)) {
+    const RADICI = { bianco: 'bianc', grigio: 'grig', antracite: 'antracit|grigio scur', nero: 'ner[oeai]\\b', rosso: 'ross', blu: 'blu', giallo: 'giall', oro: 'or[oi]\\b|dorat', oliva: 'oliv', trasparente: 'traspar' };
+    const chiave = Object.keys(RADICI).sort((a, b) => b.length - a.length).find(c => new RegExp('\\b(' + RADICI[c] + ')').test(t));
+    const parti = chiave ? partiDi(k).filter(p => p.colore === chiave) : [];
+    if (parti.length) { const c = COLORI[chiave], cod = metodo === 'marker' ? c.marker : c.tamiya, s = cod && possesso(cod);
+      out.push(`Sul <b>${esc(k.nome)}</b>, per le parti <b>${esc(PLUR[chiave])}</b> (${parti.map(p => esc(p.parte.toLowerCase())).join(', ')}): ${cod ? `<b>${esc(s.nome)}</b> ${s.ok ? '✓ ce l\'hai' : '✕ ti manca'}.` : 'niente panel lining, si vedrebbe poco.'} ${esc(c.perche)}<a class="vai" href="#/guida/${esc(k.id)}/colori">Apri la tabella <b>Colori</b><span>→</span></a>`); }
   }
+  if (/(compra|acquist|prendere|manca|mancano|mi serv|dovrei avere|attrezz)/.test(t) && /(cosa|che|quali|quale|serv|manca)/.test(t)) {
+    const l = consigliati(DB, partiDi, DB.consigli || {}).filter(c => !c.stato && (!k || c.kit.some(x => x.k.id === k.id)));
+    out.push(l.length ? `${k ? `Per il <b>${esc(k.nome)}</b> ti consiglio` : 'Ti consiglio'}:<ul>${l.slice(0, 4).map(c => `<li><b>${esc(c.nome)}</b> (${PRIORITA[c.priorita][0].toLowerCase()}): ${esc(k ? c.kit.find(x => x.k.id === k.id).motivo : c.perche.split('. ')[0] + '.')}</li>`).join('')}</ul><a class="vai" href="#/consigliati">Apri <b>Acquisti consigliati</b><span>→</span></a>`
+      : 'Per i tuoi kit hai già tutto quello che ti consiglierei. 👍');
+  }
+  if (k && /(a che punto|quanto manca|prossimo step|cosa (devo )?fare (ora|adesso)|da dove riprendo|dove ero)/.test(t)) {
+    const pr = progresso(k), nx = prossimoPasso(k);
+    out.push(pr ? `Sei a <b>${pr.fatti} step su ${pr.totale}</b> (${Math.round(pctDi(pr) * 100)}%).${nx ? `<a class="vai" href="#/guida/${esc(k.id)}/step/${esc(nx.id)}">Prossimo: <b>${esc(nx.titolo)}</b><span>→</span></a>` : ' Hai finito tutto!'}` : 'È un\'action figure: niente step, solo consigli di cura.');
+  }
+  if (/quanto (ho )?spes|spesa total|quanto ho pagato/.test(t)) {
+    const tot = DB.ordini.reduce((a, o) => a + o.totale_eur, 0);
+    out.push(`Finora hai speso <b>${eur(tot)}</b> in ${DB.ordini.length} ordini.<a class="vai" href="#/spese">Apri <b>Quanto ho speso</b><span>→</span></a>`);
+  }
+  return out;
+}
+function chiedi(testo) {
+  const k = DB.kit.find(x => x.id === CHAT.kit) || null; if (!testo.trim()) return;
+  suona('tap');
+  const metodo = k ? k.guida?.metodo || consiglia(k)?.metodo : null;
+  CHAT.msg.push({ io: true, t: esc(testo.trim()) });
+  const calcolate = intenti(testo, k);
+  calcolate.forEach(t => CHAT.msg.push({ t }));
+  // domande lunghe: una risposta per ogni parte, senza ripetere la stessa
+  const usate = new Set(), altri = [];
+  for (const parte of spezza(testo)) {
+    const r = cercaGuida(parte, k, metodo, testo).filter(x => !usate.has(x.f?.q || x.s?.id || x.a?.id) && (!calcolate.length || x.p >= 14));
+    if (!r.length) continue;
+    usate.add(r[0].f?.q || r[0].s?.id || r[0].a?.id);
+    CHAT.msg.push({ t: rispostaHtml(r[0], k, metodo) });
+    r.slice(1, 3).forEach(x => { const q = x.f?.q || x.s?.titolo || x.a?.titolo; if (!altri.includes(q)) altri.push(q); });
+  }
+  if (!usate.size && !calcolate.length) CHAT.msg.push({ t: 'Non ho trovato una risposta nella guida. Prova con parole più semplici (es. "decal", "spray", "sbavatura", "metallici") oppure sfoglia le domande per argomento qui sotto.' });
+  else if (altri.length) CHAT.msg.push({ altri: altri.slice(0, 3) });
   disegnaChat();
 }
 function disegnaChat() {
   const box = $('#chatmsg'); if (!box) return;
+  const k = DB.kit.find(x => x.id === CHAT.kit);
   box.innerHTML = CHAT.msg.map(m => m.io ? `<div class="cb io">${m.t}</div>`
     : m.altri ? `<div class="cb altri"><span class="muted small">Forse cercavi anche:</span>${m.altri.map(a => `<button class="chipq" data-chiedi="${esc(a)}">${esc(a)}</button>`).join('')}</div>`
     : `<div class="cb lui"><img src="/logo.svg" alt="" class="cb-av"><div>${m.t}</div></div>`).join('')
-    || `<div class="cb lui"><img src="/logo.svg" alt="" class="cb-av"><div>Ciao! Scrivimi un dubbio su questo kit, oppure tocca una domanda qui sotto. Rispondo con la guida dell'app, anche senza internet.</div></div>`;
+    || `<div class="cb lui"><img src="/logo.svg" alt="" class="cb-av"><div>Ciao! Scrivimi un dubbio${k ? ` sul <b>${esc(k.nome)}</b>` : ''}, anche lungo e con più domande insieme, oppure sfoglia le domande per argomento. So anche dirti i colori del kit, cosa ti conviene comprare e a che punto sei.</div></div>`;
   box.scrollTop = box.scrollHeight;
 }
+let CHAT_CAT = CATEGORIE[0];
+function chipsCat() {
+  return `<div class="catq">${CATEGORIE.map(c => `<button class="${c === CHAT_CAT ? 'on' : ''}" data-chatcat="${esc(c)}">${esc(c)}</button>`).join('')}</div>
+    <div class="chipsq">${FAQ.filter(f => f.cat === CHAT_CAT).map(f => `<button class="chipq" data-chiedi="${esc(f.q)}">${esc(f.q)}</button>`).join('')}</div>`;
+}
 function openChiedi(id) {
-  if (CHAT.kit !== id) CHAT = { kit: id, msg: [] };
+  if (CHAT.kit !== (id || null)) CHAT = { kit: id || null, msg: [] };
+  suona('apri');
   openDrawer(`<button class="btn small x" data-close>Chiudi ✕</button>
-    <div class="chat-tit">${icoSez('aiuto', 24)}<div><h1><b>Chiedi alla guida</b></h1><div class="muted small">Risponde la guida dell'app, anche senza internet</div></div></div>
+    <div class="chat-tit">${icoSez('aiuto', 24)}<div><h1><b>Chiedi alla guida</b></h1><div class="muted small">${FAQ.length} risposte pronte, anche senza internet</div></div></div>
     <div class="chatmsg" id="chatmsg" aria-live="polite"></div>
-    <div class="code" style="margin-top:12px">DOMANDE FREQUENTI</div>
-    <div class="chipsq">${FAQ.slice(0, 6).map(f => `<button class="chipq" data-chiedi="${esc(f.q)}">${esc(f.q)}</button>`).join('')}</div>
-    <form class="chatform" id="chatform"><input name="q" placeholder="Scrivi la tua domanda…" autocomplete="off" enterkeyhint="send" aria-label="La tua domanda"><button aria-label="Chiedi">↑</button></form>`);
+    <div class="code" style="margin-top:12px">DOMANDE PER ARGOMENTO</div>
+    <div id="chatcat">${chipsCat()}</div>
+    <form class="chatform" id="chatform"><textarea name="q" rows="1" placeholder="Scrivi la tua domanda…" autocomplete="off" enterkeyhint="send" aria-label="La tua domanda"></textarea><button aria-label="Chiedi">↑</button></form>`);
   $('.sheet').classList.add('chat');
   disegnaChat();
-  $('#chatform').onsubmit = e => { e.preventDefault(); const q = e.target.q.value; e.target.q.value = ''; chiedi(q); };
+  const f = $('#chatform'), ta = f.q;
+  const invia = () => { const q = ta.value; ta.value = ''; ta.style.height = ''; chiedi(q); };
+  f.onsubmit = e => { e.preventDefault(); invia(); };
+  ta.oninput = () => { ta.style.height = 'auto'; ta.style.height = Math.min(120, ta.scrollHeight) + 'px'; };
+  ta.onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); invia(); } };
 }
 
 // ---------- LISTA DESIDERI ----------
@@ -823,11 +1064,11 @@ async function salvaOfferte(d, offerte) { await api('desideri/' + d.id, { method
 const spedizioneNota = negozio => { for (const d of DB.desideri || []) for (const o of d.offerte || []) if (o.negozio === negozio && o.spedizione != null && o.spedizione !== '') return o.spedizione; return null; };
 
 // ---------- Navigazione e animazioni ----------
-function openDrawer(html) { const d = $('#drawer'); d.innerHTML = `<div class="sheet">${html}</div>`; d.hidden = false; }
-function closeDrawer() { $('#drawer').hidden = true; if (/^#\/hangar\/./.test(location.hash)) history.replaceState(null, '', '#/hangar'); if (location.hash === '#/account') history.replaceState(null, '', '#/home'); }
+function openDrawer(html) { const d = $('#drawer'); if (d.hidden) suona('apri'); d.innerHTML = `<div class="sheet">${html}</div>`; d.hidden = false; }
+function closeDrawer() { if (!$('#drawer').hidden) suona('chiudi'); $('#drawer').hidden = true; if (/^#\/hangar\/./.test(location.hash)) history.replaceState(null, '', '#/hangar'); if (location.hash === '#/account') history.replaceState(null, '', '#/home'); }
 
 function countUp() {
-  if (RIDOTTO) return;
+  if (FERMO()) return;
   $$('.count').forEach(el => {
     const to = +el.dataset.to, isEur = el.dataset.fmt === 'eur', t0 = performance.now(), dur = 900;
     const step = now => { const p = Math.max(0, Math.min(1, (now - t0) / dur)), e = 1 - Math.pow(1 - p, 3), v = to * e;
@@ -840,13 +1081,13 @@ function render(anim = true) {
   const parts = (location.hash.slice(2) || 'home').split('/');
   const v = parts[0];
   if (v === 'guida' && parts[2]) TAB = parts[2];
-  const views = { home: viewHome, account: viewHome, desideri: viewDesideri, hangar: viewHangar, spesa: viewSpesa, ordini: viewOrdini, materiali: viewMateriali, spese: viewSpese, guida: () => parts[1] ? viewGuida(decodeURIComponent(parts[1])) : viewGuidaIndice() };
+  const views = { home: viewHome, account: viewHome, impostazioni: viewImpostazioni, consigliati: viewConsigliati, desideri: viewDesideri, hangar: viewHangar, spesa: viewSpesa, ordini: viewOrdini, materiali: viewMateriali, spese: viewSpese, guida: () => parts[1] ? viewGuida(decodeURIComponent(parts[1])) : viewGuidaIndice() };
   const openOrders = $$('details.order[open]').map(d => d.dataset.oid);
   const app = $('#app');
   app.innerHTML = (views[v] || viewHome)();
   document.body.dataset.vista = views[v] ? v : 'home';
-  app.classList.toggle('enter', anim && !RIDOTTO);
-  if (anim && !RIDOTTO) { void app.offsetWidth; countUp(); }
+  app.classList.toggle('enter', anim && !FERMO());
+  if (anim && !FERMO()) { void app.offsetWidth; countUp(); }
   $$('details.order').forEach(d => { if (openOrders.includes(d.dataset.oid)) d.open = true; });
   aggiornaMenu();
   if (v === 'hangar' && parts[1] && $('#drawer').hidden) openKit(decodeURIComponent(parts[1]));
@@ -855,19 +1096,59 @@ function render(anim = true) {
   if (v === 'guida' && parts[2] === 'step' && parts[3]) {
     const b = $(`[data-passo="${CSS.escape(decodeURIComponent(parts[3]))}"]`);
     if (b) { const d = b.closest('details'); if (d) d.open = true; const li = b.closest('.pstep');
-      setTimeout(() => { li.scrollIntoView({ behavior: RIDOTTO ? 'auto' : 'smooth', block: 'center' }); li.classList.add('flash', 'qui'); }, anim ? 350 : 0); }
+      setTimeout(() => { li.scrollIntoView({ behavior: RIDOTTO() ? 'auto' : 'smooth', block: 'center' }); li.classList.add('flash', 'qui'); }, anim ? 350 : 0); }
   }
 }
 
+// Un "tic" a ogni tocco su pulsanti e link (se l'azione non ha già un suono suo)
+document.addEventListener('click', e => {
+  if (!e.target.closest('button, a, summary, .op, label.btn')) return;
+  const t0 = performance.now(); setTimeout(() => { if (ultimoSuono() < t0) suona('tap'); }, 30);
+}, true);
 document.addEventListener('click', async e => {
   if (e.target.id === 'drawer') return closeDrawer();
-  const t = e.target.closest('[data-cpk],[data-cpksalva],[data-cpkauto],[data-hkf],[data-hkapri],[data-hkreset],[data-scegliev],[data-evidenza],[data-chiedikit],[data-chiedi],[data-destab],[data-desapri],[data-desnuovo],[data-desmod],[data-desdel],[data-desaggiorna],[data-offdel],[data-cercafoto],[data-inquadra],[data-account],[data-fab],[data-syncora],[data-qta],[data-editprod],[data-addlista],[data-installa],[data-esci],[data-esporta],[data-spesakit],[data-comprato],[data-ricomprato],[data-delvoce],[data-telefono],[data-addprod],[data-kit],[data-add],[data-close],[data-liv],[data-consegnato],[data-inarrivo],[data-tab],[data-metodo],[data-passo],[data-stop]');
+  const t = e.target.closest('[data-salta],[data-noevid],[data-imp],[data-impsw],[data-prova],[data-impreset],[data-consdes],[data-consst],[data-chatcat],[data-cpk],[data-cpksalva],[data-cpkauto],[data-hkf],[data-hkapri],[data-hkreset],[data-scegliev],[data-evidenza],[data-chiedikit],[data-chiedi],[data-destab],[data-desapri],[data-desnuovo],[data-desmod],[data-desdel],[data-desaggiorna],[data-offdel],[data-cercafoto],[data-inquadra],[data-account],[data-fab],[data-syncora],[data-qta],[data-editprod],[data-addlista],[data-installa],[data-esci],[data-esporta],[data-spesakit],[data-comprato],[data-ricomprato],[data-delvoce],[data-telefono],[data-addprod],[data-kit],[data-add],[data-close],[data-liv],[data-consegnato],[data-inarrivo],[data-tab],[data-metodo],[data-passo],[data-stop]');
   if (!t) return;
   if ('stop' in t.dataset) return; // link dentro una card
   try {
     if (t.dataset.cercafoto) { e.stopPropagation(); return openFotoCerca(t.dataset.cercafoto); }
     if (t.dataset.inquadra) return openInquadra(t.dataset.inquadra);
     if ('account' in t.dataset) { e.preventDefault(); return openTelefono(); }
+    if (t.dataset.salta) {
+      const k = DB.kit.find(x => x.id === t.dataset.kid); if (!k) return;
+      const g = { metodo: k.guida?.metodo || consiglia(k).metodo, fatti: [...(k.guida?.fatti || [])], salta: [...saltate(k)] };
+      const i = g.salta.indexOf(t.dataset.salta); i >= 0 ? g.salta.splice(i, 1) : g.salta.push(t.dataset.salta);
+      suona(i >= 0 ? 'conferma' : 'annulla');
+      const y = scrollY, nelDrawer = !$('#drawer').hidden && t.closest('#drawer'); await salvaGuida(k, g, true); render(false); scrollTo(0, y);
+      if (nelDrawer) openKit(k.id);
+      return toast(i >= 0 ? `${FASI_OPZIONALI.find(f => f.id === t.dataset.salta).nome}: la farò` : `${FASI_OPZIONALI.find(f => f.id === t.dataset.salta).nome}: saltata su questo kit`);
+    }
+    if ('noevid' in t.dataset) { salvaImp({ home: { evidenza: false } }); closeDrawer(); render(false); return toast('Home senza kit in evidenza'); }
+    if (t.dataset.imp) {
+      const [a, b] = t.dataset.imp.split('.'); suona('tap');
+      salvaImp(b ? { [a]: { [b]: t.dataset.v } } : { [a]: t.dataset.v });
+      if (t.dataset.imp === 'home.disegno' && t.dataset.v === 'mio' && !imp().home.sfondo) { $('[data-heroimg]')?.click(); }
+      const y = scrollY; render(false); scrollTo(0, y); return;
+    }
+    if (t.dataset.impsw) {
+      const [a, b] = t.dataset.impsw.split('.'), att = imp(), v = !(b ? att[a][b] : att[a]);
+      salvaImp(b ? { [a]: { [b]: v } } : { [a]: v }); if (a === 'suoni' && v) suona('conferma');
+      const y = scrollY; render(false); scrollTo(0, y); return;
+    }
+    if (t.dataset.prova) { if (!imp().suoni) return toast('Accendi prima i suoni'); return suona(t.dataset.prova); }
+    if ('impreset' in t.dataset) { salvaImp({ tema: 'antracite', accento: 'bianco', carattere: 'tecnico', testo: 'normale', animazioni: 'piene', suoni: true, volume: .6, home: { disegno: 'rx78', stile: 'linee', evidenza: true, numeri: true, saluto: true } }); render(false); return toast('Impostazioni di base'); }
+    if (t.dataset.consst) {
+      const st = { ...(DB.consigli || {}) }; if (t.dataset.v) st[t.dataset.consst] = t.dataset.v; else delete st[t.dataset.consst];
+      suona(t.dataset.v ? 'conferma' : 'tap');
+      await api('consigli', { method: 'PUT', body: { stato: st } }); await reload(); const y = scrollY; render(false); scrollTo(0, y); return;
+    }
+    if (t.dataset.consdes) {
+      const c = consigliati(DB, partiDi, {}).find(x => x.id === t.dataset.consdes) || {}; if (!c.id) return;
+      await api('desideri', { method: 'POST', body: { nome: c.nome, tipo: 'attrezzo', note: `${c.codice} · Consigliato: ${c.perche}`.slice(0, 300) } });
+      await api('consigli', { method: 'PUT', body: { stato: { ...(DB.consigli || {}), [c.id]: 'desideri' } } });
+      await reload(); suona('conferma'); const y = scrollY; render(false); scrollTo(0, y); return toast('Aggiunto alla lista desideri');
+    }
+    if (t.dataset.chatcat) { CHAT_CAT = t.dataset.chatcat; $('#chatcat').innerHTML = chipsCat(); suona('tap'); return; }
     if (t.dataset.cpk) { const on = t.classList.toggle('on'); t.setAttribute('aria-pressed', on); return; }
     if (t.dataset.cpksalva || t.dataset.cpkauto) {
       const k = DB.kit.find(x => x.id === (t.dataset.cpksalva || t.dataset.cpkauto)); if (!k) return;
@@ -885,9 +1166,9 @@ document.addEventListener('click', async e => {
     if ('hkapri' in t.dataset) { HK.aperto = !HK.aperto; $('#hkfiltri')?.classList.toggle('chiusi', !HK.aperto); t.setAttribute('aria-expanded', HK.aperto); return; }
     if ('hkreset' in t.dataset) { Object.assign(HK, { q: '', stato: '', marca: '', grado: '', scala: '' }); return render(false); }
     if ('scegliev' in t.dataset) return openScegliEvidenza();
-    if (t.dataset.evidenza) { await api('home', { method: 'PUT', body: { kit: t.dataset.evidenza } }); await reload(); closeDrawer();
+    if (t.dataset.evidenza) { if (!imp().home.evidenza) salvaImp({ home: { evidenza: true } }); await api('home', { method: 'PUT', body: { kit: t.dataset.evidenza } }); await reload(); closeDrawer();
       if (location.hash.startsWith('#/home') || !location.hash) render(false); toast('Kit in evidenza nella Home'); return; }
-    if (t.dataset.chiedikit) return openChiedi(t.dataset.chiedikit);
+    if ('chiedikit' in t.dataset) return openChiedi(t.dataset.chiedikit);
     if (t.dataset.chiedi) return chiedi(t.dataset.chiedi);
     if (t.dataset.destab) { DES_TAB = t.dataset.destab; DES_APERTO = null; return render(false); }
     if (t.dataset.desapri) { const a = t.getAttribute('aria-expanded') === 'true'; DES_APERTO = a ? '' : t.dataset.desapri; return render(false); }
@@ -925,19 +1206,20 @@ document.addEventListener('click', async e => {
     else if (t.dataset.kit) openKit(t.dataset.kit);
     else if (t.dataset.add) openNuovoKit();
     else if ('close' in t.dataset) closeDrawer();
-    else if (t.dataset.tab) { TAB = t.dataset.tab; history.replaceState(null, '', `#/guida/${location.hash.split('/')[2]}/${TAB}`); render(false); $('.tabs')?.scrollIntoView({ behavior: RIDOTTO ? 'auto' : 'smooth', block: 'start' }); }
+    else if (t.dataset.tab) { TAB = t.dataset.tab; history.replaceState(null, '', `#/guida/${location.hash.split('/')[2]}/${TAB}`); render(false); $('.tabs')?.scrollIntoView({ behavior: RIDOTTO() ? 'auto' : 'smooth', block: 'start' }); }
     else if (t.dataset.metodo || t.dataset.passo) {
       const id = decodeURIComponent(location.hash.split('/')[2]); const k = DB.kit.find(x => x.id === id);
       const g = { metodo: k.guida?.metodo || consiglia(k).metodo, fatti: [...(k.guida?.fatti || [])] };
       if (t.dataset.metodo) { if (g.metodo === t.dataset.metodo) return; g.metodo = t.dataset.metodo; toast('Metodo scelto: ' + METODI[g.metodo].nome); }
-      else { const i = g.fatti.indexOf(t.dataset.passo); i >= 0 ? g.fatti.splice(i, 1) : g.fatti.push(t.dataset.passo); }
+      else { const i = g.fatti.indexOf(t.dataset.passo); i >= 0 ? g.fatti.splice(i, 1) : g.fatti.push(t.dataset.passo); suona(i >= 0 ? 'annulla' : 'conferma'); }
+      if (k.guida?.salta) g.salta = k.guida.salta;
       const y = scrollY; await salvaGuida(k, g); render(false); scrollTo(0, y);
       if (t.dataset.passo) $(`[data-passo="${t.dataset.passo}"]`)?.closest('.pstep')?.classList.add('flash');
     }
     else if (t.dataset.liv) { await api('prodotti/' + t.dataset.p, { method: 'PATCH', body: { livello: t.dataset.liv } }); await reload(); aggiornaMateriali(); }
     else if (t.dataset.consegnato) { await api('ordini/' + t.dataset.consegnato, { method: 'PATCH', body: { stato: 'consegnato' } }); await reload(); render(false); toast('Consegnato: i kit sono ora "da montare"'); }
     else if (t.dataset.inarrivo) { await api('ordini/' + t.dataset.inarrivo, { method: 'PATCH', body: { stato: 'in_arrivo' } }); await reload(); render(false); }
-  } catch (err) { toast(err.message); }
+  } catch (err) { suona('errore'); toast(err.message); }
 });
 document.addEventListener('submit', async e => {
   if (e.target.dataset.deslink) {
@@ -955,6 +1237,8 @@ document.addEventListener('submit', async e => {
   const t = e.target.t.value.trim(); if (t) await salvaLista([...(DB.lista || []), { testo: t, fatto: false }]);
 });
 document.addEventListener('change', async e => {
+  if ('heroimg' in e.target.dataset) { const f = e.target.files[0]; e.target.value = ''; return openHeroImg(f); }
+  if ('volume' in e.target.dataset) { salvaImp({ volume: +e.target.value }); suona('tap'); return; }
   if ('archivio' in e.target.dataset) {
     const f = e.target.files[0]; if (!f) return;
     try { const j = JSON.parse(await f.text()); if (!confirm(`Importare ${j.kit?.length || 0} kit e ${j.ordini?.length || 0} ordini? I dati attuali dell'app online verranno sostituiti.`)) return;
@@ -983,7 +1267,7 @@ document.addEventListener('change', async e => {
   await api('ordini/' + id, { method: 'PATCH', body: { cambio_eur: +cambio.toFixed(4) } }); await reload(); render(false); toast('Cambio aggiornato');
 });
 function aggiornaMateriali() { const l = $('#matlista'); if (l) l.innerHTML = listaMateriali(); else render(false); }
-document.addEventListener('input', e => { if (e.target.id === 'cercakit') { HK.q = e.target.value; aggiornaGriglia(); return; } if (e.target.id === 'cercamat') { CERCA_MAT = e.target.value; $('#matlista').innerHTML = listaMateriali(); } });
+document.addEventListener('input', e => { if ('volume' in e.target.dataset) { const sp = e.target.nextElementSibling; if (sp) sp.textContent = Math.round(e.target.value * 100) + '%'; return; } if (e.target.id === 'cercakit') { HK.q = e.target.value; aggiornaGriglia(); return; } if (e.target.id === 'cercamat') { CERCA_MAT = e.target.value; $('#matlista').innerHTML = listaMateriali(); } });
 document.addEventListener('keydown', e => { if (e.key === 'Escape') closeDrawer(); });
 window.addEventListener('hashchange', () => { $('#drawer').hidden = true; if (!location.hash.startsWith('#/guida/')) TAB = 'metodo'; render(); scrollTo(0, 0); });
 
@@ -1006,6 +1290,12 @@ window.addEventListener('atelier-dati', () => {
     if (attivo?.id === 'cercakit') aggiornaGriglia(); else if (attivo?.id === 'cercamat') aggiornaMateriali(); else { render(false); scrollTo(0, y); }
   }, 250);
 });
+// Se l'app resta in sottofondo più di 10 minuti, quando la riapri torni alla Home
+let nascostaDa = 0;
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { nascostaDa = Date.now(); return; }
+  if (nascostaDa && Date.now() - nascostaDa > 10 * 60e3 && !/^#\/home/.test(location.hash)) { $('#drawer').hidden = true; location.hash = '#/home'; }
+});
 let installa = null;
 window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installa = e; });
 
@@ -1018,16 +1308,20 @@ function avvisoRiavvio() {
 
 // Sequenza di avvio in stile cockpit (una volta per sessione, si salta con un clic)
 function boot() {
-  if (RIDOTTO || sessionStorage.getItem('boot')) return Promise.resolve();
+  if (FERMO() || sessionStorage.getItem('boot')) return Promise.resolve();
   sessionStorage.setItem('boot', '1');
   const b = document.createElement('div'); b.className = 'boot';
   const righe = ['ATELIER SYSTEM v' + APP_VER + ' .... ONLINE', 'COLLEGAMENTO ARCHIVIO ..... OK', 'HANGAR ...................... SCANSIONE', 'GUIDA DI MONTAGGIO ........ PRONTA', 'ALL SYSTEMS NOMINAL'];
   b.innerHTML = `<div class="boot-in"><img src="/logo-grande.svg" alt="Barbatos Atelier" class="boot-logo"><div class="boot-lines">${righe.map((r, i) => `<div style="--d:${.15 + i * .16}s">${r}</div>`).join('')}</div><div class="boot-bar"><i></i></div></div>`;
   document.body.append(b);
-  return new Promise(res => { const fine = () => { b.classList.add('out'); setTimeout(() => b.remove(), 500); res(); }; const t = setTimeout(fine, 1500); b.onclick = () => { clearTimeout(t); fine(); }; });
+  return new Promise(res => { const fine = () => { b.classList.add('out'); setTimeout(() => b.remove(), 500); res(); }; const t = setTimeout(fine, 1500); b.onclick = () => { suona('avvio'); clearTimeout(t); fine(); }; });
 }
 
 (async () => {
+  // All'apertura dell'app si parte sempre dalla Home (i link interni, es. dalla pagina fatture, restano dove puntano)
+  const daQui = document.referrer && (() => { try { return new URL(document.referrer).origin === location.origin; } catch { return false; } })();
+  if (!sessionStorage.getItem('aperta') && !daQui && location.hash && !/^#\/home/.test(location.hash)) history.replaceState(null, '', '#/home');
+  sessionStorage.setItem('aperta', '1');
   const caricamento = reload().catch(() => null);
   await boot();
   await caricamento;
