@@ -16,8 +16,11 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 const eur = n => (+n || 0).toLocaleString('it-IT', { style: 'currency', currency: 'EUR' });
 const money = (n, v) => v === 'EUR' ? eur(n) : `${(+n).toLocaleString('it-IT')} ${v === 'JPY' ? '¥' : esc(v)}`;
 const dataIt = d => d ? new Date(d + 'T12:00').toLocaleDateString('it-IT', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
-const APP_VER = '0.12.0';
+const APP_VER = '0.13.0';
 const NOVITA = [
+  'Bacheca Pinterest: in Impostazioni › Home incolli il link della tua bacheca pubblica e da quel momento ogni pin che salvi diventa da solo un disegno della galleria (a un colore e a colori), sul telefono e sul PC.',
+  'Galleria con due tendine nuove, "Gundam" e "Serie": scegli ad esempio God Gundam o Iron-Blooded Orphans e vedi solo quei disegni. Il nome lo riconosco da solo (anche per i disegni tuoi: se rinomini un disegno, cambia anche il filtro).',
+  'Cartella collegata: se ci trovo un pacchetto .zip di disegni pronti (anche nella sottocartella PACCHETTI) lo importo da solo, una volta sola.',
   'Home a tutto schermo: il disegno riempie tutto lo spazio libero, sopra il kit in evidenza e le scorciatoie (o fino in fondo se le togli), e la Home non scorre più. I disegni sono ritagliati attorno al Gundam, senza bordi vuoti.',
   'Il logo in alto e lo stemma dell\'account cambiano colore con il set e con il colore che scegli tu.',
   'Corretti i disegni doppi: le immagini che sono già disegni (sfondo trasparente, come quelle dei pacchetti) entrano nella galleria così come sono, senza essere ritrasformate. La cartella di un pacchetto estratto non viene più ritrasformata, e con la galleria piena restano sempre i disegni più nuovi.',
@@ -938,11 +941,13 @@ function viewImpostazioni() {
   <section class="impsez brk" id="imp-home"><h2>Home</h2>
     <h3>Galleria dei disegni</h3>
     <p class="muted small">Carica le immagini dei Gundam che ti piacciono (dal telefono o dal PC): le trasformo in disegni a linee. Tocca ✎ per animazione, aureola, posizione e grandezza.</p>
-    <div class="galfiltri" role="group" aria-label="Filtra i disegni">${Object.entries(GAL_FILTRI).map(([id, n]) => `<button class="chip ${GALFIL === id ? 'on' : ''}" data-galfil="${id}">${n} <small>${id === 'tutti' ? H.galleria.length : H.galleria.filter(g => catDisegno(g).includes(id)).length}</small></button>`).join('')}</div>
-    <div class="gal" data-f="${GALFIL}">${H.galleria.map(g => `<div class="galit ${H.disegno === g.id ? 'on' : ''}" data-cat="${catDisegno(g).join(' ')}" ${GALFIL === 'tutti' || catDisegno(g).includes(GALFIL) ? '' : 'hidden'}><button class="galsel" data-imp="home.disegno" data-v="${esc(g.id)}"><span class="dis-pv">${g.aureola.on ? '<i class="gal-aur"></i>' : ''}${g.svg ? MECHA_SVG : `<img src="${esc(g.url)}" alt="" loading="lazy">`}</span><b>${esc(g.nome)}</b><small>${esc(ENTRATE[g.entrata].nome)}${g.aureola.on ? ' · aureola' : ''}</small></button><button class="galmod" data-galmod="${esc(g.id)}" aria-label="Modifica ${esc(g.nome)}">✎</button></div>`).join('')}
+    <div class="galfiltri" role="group" aria-label="Filtra i disegni">${Object.entries(GAL_FILTRI).map(([id, n]) => [id, n, id === 'tutti' ? H.galleria.length : H.galleria.filter(g => catDisegno(g).includes(id)).length]).filter(([id, , c]) => c || id === 'tutti' || GALFIL === id).map(([id, n, c]) => `<button class="chip ${GALFIL === id ? 'on' : ''}" data-galfil="${id}">${n} <small>${c}</small></button>`).join('')}</div>
+    ${filtriGalHtml(H.galleria)}
+    <div class="gal" data-f="${GALFIL}">${H.galleria.map(g => `<div class="galit ${H.disegno === g.id ? 'on' : ''}" data-gid="${esc(g.id)}" data-cat="${catDisegno(g).join(' ')}" ${visibileGal(g) ? '' : 'hidden'}><button class="galsel" data-imp="home.disegno" data-v="${esc(g.id)}"><span class="dis-pv">${g.aureola.on ? '<i class="gal-aur"></i>' : ''}${g.svg ? MECHA_SVG : `<img src="${esc(g.url)}" alt="" loading="lazy">`}</span><b>${esc(g.nome)}</b><small>${esc(ENTRATE[g.entrata].nome)}${g.aureola.on ? ' · aureola' : ''}</small></button><button class="galmod" data-galmod="${esc(g.id)}" aria-label="Modifica ${esc(g.nome)}">✎</button></div>`).join('')}
       <div class="galit ${H.disegno === 'nessuno' ? 'on' : ''}"><button class="galsel" data-imp="home.disegno" data-v="nessuno"><span class="dis-pv"><span>—</span></span><b>Nessun disegno</b><small>Solo lo sfondo</small></button></div>
       <label class="galit galadd"><span class="dis-pv"><span>＋</span></span><b>Aggiungi immagini</b><small>Anche più di una, o il pacchetto .zip</small><input type="file" accept="image/*,.json,application/json,.zip,application/zip" multiple hidden data-heroimg></label></div>
     ${cartellaHtml()}
+    ${pinterestHtml()}
     <h3>Quale mostrare</h3>${opz('home.rotazione', H.rotazione, ROTAZIONI, (id, r) => `<b>${r.nome}</b>`)}
     <h3>Fondale</h3><p class="muted small">Sfondi originali disegnati dall'app, con il colore che scegli qui sotto.</p>
     ${opz('home.fondale', H.fondale, FONDALI, (id, f) => `<span class="fd-pv">${id === 'nessuno' ? '' : `<span class="fondale fd-${id}"></span>`}</span><b>${f.nome}</b><small>${f.desc}</small>`)}
@@ -979,14 +984,47 @@ function viewImpostazioni() {
 const EVENTO_TXT = () => EVENTI_SUONO;
 const COLORI_DIS = ['#f4f4f2', '#e6dc2a', '#ffb02e', '#ff6464', '#ff3355', '#ff5c8a', '#b99dff', '#7aa7ff', '#4fd8ff', '#4dffc3', '#39ff88', '#8fcf6a'];
 // Filtri della galleria (con tanti disegni): a un colore, a colori, scribble, neon, i tuoi
-const GAL_FILTRI = { tutti: 'Tutti', mono: 'Un colore', colori: 'A colori', scribble: 'Scribble', neon: 'Occhi neon', miei: 'Caricati da te' };
-let GALFIL = 'tutti';
+const GAL_FILTRI = { tutti: 'Tutti', mono: 'Un colore', colori: 'A colori', scribble: 'Scribble', neon: 'Occhi neon', pin: 'Da Pinterest', miei: 'Caricati da te' };
+let GALFIL = 'tutti', GALMOD = '', GALSER = '';
 function catDisegno(g) {
   const c = [g.colori ? 'colori' : 'mono'];
-  if (/scribble|schizzo/i.test(g.nome)) c.push('scribble');
+  if (g.stile === 'scribble' || /scribble|schizzo/i.test(g.nome)) c.push('scribble');
   if (/neon/i.test(g.nome)) c.push('neon');
-  if (!g.base && !(g.chiave || '').startsWith('pk-')) c.push('miei');
+  if (g.fonte === 'pinterest' || (g.chiave || '').startsWith('pin-')) c.push('pin');
+  else if (!g.base && !(g.chiave || '').startsWith('pk-')) c.push('miei');
   return c;
+}
+// Nome del Gundam e serie: dal pacchetto, altrimenti li riconosco dal nome del disegno (o dal titolo del pin)
+const IBO = 'Iron-Blooded Orphans', UC0 = 'Mobile Suit Gundam', CCA = 'Char\'s Counterattack', SEED = 'Gundam SEED', SEEDD = 'Gundam SEED Destiny';
+const MODELLI = [
+  [/god ?gundam|\bgod\b|burning gundam/i, 'God Gundam', 'G Gundam'], [/master ?gundam/i, 'Master Gundam', 'G Gundam'], [/shining/i, 'Shining Gundam', 'G Gundam'],
+  [/strike ?freedom/i, 'Strike Freedom', SEEDD], [/infinite ?justice/i, 'Infinite Justice', SEEDD], [/destiny/i, 'Destiny', SEEDD],
+  [/freedom/i, 'Freedom', SEED], [/justice/i, 'Justice', SEED], [/astray/i, 'Astray', 'Gundam SEED Astray'], [/\bstrike\b|aile/i, 'Strike', SEED],
+  [/barbatos|lupus/i, 'Barbatos', IBO], [/vidar|kimaris/i, 'Vidar', IBO], [/marchosias/i, 'Marchosias', IBO], [/bael/i, 'Bael', IBO], [/gusion/i, 'Gusion', IBO], [/flauros/i, 'Flauros', IBO],
+  [/sazabi/i, 'Sazabi', CCA], [/hi[- ]?(ν|nu)\b/i, 'Hi-ν Gundam', CCA], [/(ν|\bnu)[- ]?gundam|rx-?93/i, 'ν Gundam', CCA],
+  [/zaku/i, 'Zaku', UC0], [/rx-?78|first gundam|gundam rx/i, 'RX-78-2', UC0],
+  [/unicorn/i, 'Unicorn', 'Gundam Unicorn'], [/banshee/i, 'Banshee', 'Gundam Unicorn'], [/sinanju/i, 'Sinanju', 'Gundam Unicorn'],
+  [/qan ?\[?t\]?|00 ?qant/i, '00 Qan[T]', 'Gundam 00'], [/exia/i, 'Exia', 'Gundam 00'], [/\b00\b|00 ?raiser|double ?o/i, '00 Gundam', 'Gundam 00'],
+  [/aerial/i, 'Aerial', 'The Witch from Mercury'], [/calibarn/i, 'Calibarn', 'The Witch from Mercury'], [/pharact|lfrith/i, 'Lfrith', 'The Witch from Mercury'],
+  [/wing ?zero|wing gundam/i, 'Wing Zero', 'Gundam Wing'], [/deathscythe/i, 'Deathscythe', 'Gundam Wing'], [/epyon/i, 'Epyon', 'Gundam Wing'],
+  [/mk-?ii|mk ?2\b/i, 'Gundam Mk-II', 'Zeta Gundam'], [/zeta|z gundam/i, 'Zeta Gundam', 'Zeta Gundam'], [/\bmk ?1\b/i, 'Gundam Mk 1', 'Altri'],
+  [/sigma|σ/i, 'Σ Gundam', 'Altri'], [/xi gundam|ξ/i, 'Ξ Gundam', 'Hathaway'], [/penelope/i, 'Penelope', 'Hathaway'],
+];
+const riconosciTesto = t => { for (const [re, modello, serie] of MODELLI) if (re.test(t || '')) return { modello, serie }; return null; };
+function riconosci(g) {
+  if (g.modello) return { modello: g.modello, serie: g.serie || riconosciTesto(g.modello)?.serie || 'Altri' };
+  return riconosciTesto(g.nome) || (g.base ? { modello: g.svg ? 'Vari' : 'RX-78-2', serie: g.svg ? 'Altri' : UC0 } : { modello: 'Vari', serie: 'Altri' });
+}
+const visibileGal = g => (GALFIL === 'tutti' || catDisegno(g).includes(GALFIL)) && (!GALMOD || riconosci(g).modello === GALMOD) && (!GALSER || riconosci(g).serie === GALSER);
+function filtriGalHtml(G) {
+  const conta = campo => { const m = new Map(); G.forEach(g => { const v = riconosci(g)[campo]; m.set(v, (m.get(v) || 0) + 1); }); return [...m].sort((a, b) => (a[0] === 'Vari' || a[0] === 'Altri') - (b[0] === 'Vari' || b[0] === 'Altri') || b[1] - a[1] || a[0].localeCompare(b[0])); };
+  const sel = (campo, val, tutti, etichetta) => `<label class="galsel-f"><span>${etichetta}</span><select data-galsf="${campo}" aria-label="${etichetta}"><option value="">${tutti}</option>${conta(campo).map(([v, n]) => `<option value="${esc(v)}" ${val === v ? 'selected' : ''}>${esc(v)} (${n})</option>`).join('')}</select></label>`;
+  return `<div class="galtendine">${sel('modello', GALMOD, 'Tutti i Gundam', 'Gundam')}${sel('serie', GALSER, 'Tutte le serie', 'Serie')}<span class="muted small" id="galconta"></span></div>`;
+}
+function filtraGal() {
+  const G = imp().home.galleria; let n = 0;
+  $$('.gal .galit[data-gid]').forEach(it => { const g = G.find(x => x.id === it.dataset.gid); const v = !g || visibileGal(g); it.hidden = !v; if (v) n++; });
+  const c = $('#galconta'); if (c) c.textContent = GALFIL === 'tutti' && !GALMOD && !GALSER ? '' : `${n} disegni`;
 }
 
 // Modifica di un disegno della galleria: anteprima dal vivo + tutte le regolazioni
@@ -1145,7 +1183,7 @@ async function openHeroImg(files) {
 }
 // Pacchetto di disegni già pronti: galleria.json + immagini + eventuale immagine Account.
 // Dalla versione 2 il pacchetto sostituisce da solo i disegni vecchi (stessa "chiave" o nome nella lista "rimuovi").
-async function importaPacchetto(files) {
+async function importaPacchetto(files, { chiave = '' } = {}) {
   let P; try { P = JSON.parse(await files.find(f => /\.json$/i.test(f.name)).text()); } catch { return toast('Il file galleria.json non si legge'); }
   const perNome = n => files.find(f => f.name.normalize() === String(n).normalize());
   const voci = (P.disegni || []).filter(d => perNome(d.file)), H = imp().home;
@@ -1176,7 +1214,8 @@ async function importaPacchetto(files) {
   // se il disegno nella Home viene sostituito, metto la sua versione nuova (o quella consigliata dal pacchetto)
   let disegno = att.disegno; const via = tolti.find(g => g.id === disegno);
   if (via) { const k = via.chiave || (P.sostituti || {})[via.nome]; disegno = ok.find(a => k && a.chiave === k)?.id || ok.find(a => a.nome === P.disegno)?.id || ok[0]?.id || 'rx78'; }
-  if (ok.length || tolti.length) salvaImp({ home: { galleria, disegno, ...(P.rotazione ? { rotazione: P.rotazione } : {}) } });
+  const pacchetti = chiave && !errori.length ? { pacchetti: [...imp().home.pacchetti, chiave] } : {};
+  if (ok.length || tolti.length || pacchetti.pacchetti) salvaImp({ home: { galleria, disegno, ...pacchetti, ...(P.rotazione ? { rotazione: P.rotazione } : {}) } });
   if (conAccount) { try { await caricaAccount(perNome(P.account), true); } catch {} }
   closeDrawer(); suona(errori.length ? 'errore' : 'conferma');
   toast(`${ok.length} disegni aggiunti${tolti.length ? `, ${tolti.length} vecchi sostituiti` : ''}${errori.length ? ` · ${errori.length} non caricati, riprova` : ''}`, true);
@@ -1199,6 +1238,28 @@ const visteCartella = () => { try { return new Set(JSON.parse(localStorage.getIt
 const segnaViste = s => { try { localStorage.setItem(VISTE, JSON.stringify([...s].slice(-3000))); } catch {} };
 const chiaveFile = f => { let h = 2166136261; for (const ch of `${f.name}|${f.size}|${f.lastModified}`) h = Math.imul(h ^ ch.charCodeAt(0), 16777619); return 'cart-' + (h >>> 0).toString(36); };
 const chiaviGalleria = () => new Set(imp().home.galleria.map(g => (g.chiave || '').replace(/-colori$/, '')).filter(Boolean));
+// Pacchetti .zip nella cartella (o in una sua sottocartella, es. PACCHETTI): li importo da soli, una volta sola (anche se cambi PC)
+const chiaveZip = f => { let h = 2166136261; for (const ch of `${f.name}|${f.size}`) h = Math.imul(h ^ ch.charCodeAt(0), 16777619); return 'zip-' + (h >>> 0).toString(36); };
+async function zipCartella(h) {
+  const out = [];
+  for await (const [n, e] of h.entries()) {
+    if (e.kind === 'file' && /\.zip$/i.test(n)) out.push(await e.getFile());
+    else if (e.kind === 'directory') { try { for await (const [n2, e2] of e.entries()) if (e2.kind === 'file' && /\.zip$/i.test(n2)) out.push(await e2.getFile()); } catch {} }
+  }
+  return out.sort((a, b) => a.lastModified - b.lastModified);
+}
+async function pacchettiCartella(h) {
+  let zips = []; try { zips = await zipCartella(h); } catch { return 0; }
+  let n = 0;
+  for (const z of zips) {
+    const k = chiaveZip(z); if (imp().home.pacchetti.includes(k)) continue;
+    let files; try { files = await apriZip(z); } catch { continue; }
+    if (!files.some(f => /\.json$/i.test(f.name))) { salvaImp({ home: { pacchetti: [...imp().home.pacchetti, k] } }); continue; }   // zip senza galleria.json: non è un pacchetto
+    toast(`📦 Pacchetto nuovo nella cartella: ${z.name}`, true);
+    await importaPacchetto(files, { chiave: k }); n++;
+  }
+  return n;
+}
 const ePacchetto = async h => { try { await h.getFileHandle('galleria.json'); return true; } catch { return false; } };
 async function immaginiCartella(h) {
   const out = [];
@@ -1206,12 +1267,12 @@ async function immaginiCartella(h) {
   return out;
 }
 function cartellaHtml() {
-  const testo = 'ogni immagine nuova che ci metti diventa da sola un disegno della galleria, a un colore e a colori. Lo vedi anche sul telefono.';
+  const testo = 'ogni immagine nuova che ci metti diventa da sola un disegno della galleria, a un colore e a colori, e ogni pacchetto .zip di disegni pronti viene importato da solo. Lo vedi anche sul telefono.';
   if (!PUO_CARTELLA) return `<div class="cartella"><b>📁 Cartella collegata</b><p class="muted small">Dall'app sul PC (con Chrome o Edge) puoi collegare una cartella: ${testo}</p></div>`;
   const h = CARTELLA.handle;
   return `<div class="cartella" id="cartella"><b>📁 Cartella collegata</b>${h ? `<p class="small">Collegata a <b>${esc(h.name)}</b>: ${testo} Controllo quando apri l'app, oppure premi "Controlla ora".${CARTELLA.stato ? `<br><span class="muted">${esc(CARTELLA.stato)}</span>` : ''}</p>
     <div class="row"><button class="btn small pri" data-cartcontrolla>Controlla ora</button><button class="btn small" data-cartcollega>Cambia cartella</button><button class="btn small" data-cartvia>Scollega</button></div>`
-    : `<p class="muted small">Scegli una cartella del PC (ad esempio GUNDAM PICTURES - VIDEO): ${testo}</p><div class="row"><button class="btn small pri" data-cartcollega>Collega una cartella</button></div>`}</div>`;
+    : `<p class="muted small">Scegli una cartella del PC (consigliata: Desktop › GUNPLA › DISEGNI HOME): ${testo}</p><div class="row"><button class="btn small pri" data-cartcollega>Collega una cartella</button></div>`}</div>`;
 }
 const aggiornaCartellaUI = () => { const c = $('#cartella'); if (c) c.outerHTML = cartellaHtml(); };
 async function cartellaAvvio() {
@@ -1224,6 +1285,7 @@ async function cartellaCollega() {
   let h; try { h = await window.showDirectoryPicker({ id: 'atelier-disegni', mode: 'read' }); } catch { return; }
   CARTELLA.handle = h; CARTELLA.stato = ''; try { await idbCartella('put', h); } catch {}
   aggiornaCartellaUI();
+  await pacchettiCartella(h);
   let files = []; try { files = await immaginiCartella(h); } catch {}
   if (await ePacchetto(h)) { const v = visteCartella(); files.forEach(f => v.add(chiaveFile(f))); segnaViste(v); CARTELLA.stato = 'Questa cartella è un pacchetto di disegni pronti: lo importi da "Aggiungi immagini" scegliendo il suo .zip o il galleria.json.'; aggiornaCartellaUI(); return toast('Questa è la cartella di un pacchetto: i suoi disegni non li ritrasformo', true); }
   const viste = visteCartella(), fatte = chiaviGalleria(), nuove = files.filter(f => !viste.has(chiaveFile(f)) && !fatte.has(chiaveFile(f)));
@@ -1251,11 +1313,12 @@ async function cartellaControlla({ chiedi = false, zitto = false } = {}) {
   try { perm = await h.queryPermission({ mode: 'read' }); if (perm !== 'granted' && chiedi) perm = await h.requestPermission({ mode: 'read' }); } catch {}
   if (perm !== 'granted') { if (zitto) bannerCartella(); else toast('Serve il permesso per leggere la cartella'); return; }
   $('.cart-banner')?.remove();
+  CARTELLA.lavoro = true; const nPacchetti = await pacchettiCartella(h).catch(() => 0); CARTELLA.lavoro = false;
   let files; try { files = await immaginiCartella(h); } catch { if (!zitto) toast('Non riesco a leggere la cartella: prova a ricollegarla'); return; }
   if (await ePacchetto(h)) { CARTELLA.stato = 'Questa cartella è un pacchetto di disegni pronti: non la ritrasformo. Importalo da "Aggiungi immagini".'; aggiornaCartellaUI(); if (!zitto) toast(CARTELLA.stato); return; }
   const viste = visteCartella(), fatte = chiaviGalleria(), ora = new Date().toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' });
   const nuove = files.filter(f => { const k = chiaveFile(f); return !viste.has(k) && !fatte.has(k); });
-  if (!nuove.length) { CARTELLA.stato = `Ultimo controllo alle ${ora}: nessuna immagine nuova.`; aggiornaCartellaUI(); if (!zitto) toast('Nessuna immagine nuova nella cartella'); return; }
+  if (!nuove.length) { CARTELLA.stato = `Ultimo controllo alle ${ora}: ${nPacchetti ? `${nPacchetti} pacchetti importati, ` : ''}nessuna immagine nuova.`; aggiornaCartellaUI(); if (!zitto && !nPacchetti) toast('Nessuna immagine nuova nella cartella'); return; }
   CARTELLA.lavoro = true;
   const { converti, inWebp } = await import('./convertitore.js');
   const aggiunte = []; let errore = null;
@@ -1281,6 +1344,61 @@ async function cartellaControlla({ chiedi = false, zitto = false } = {}) {
   if (errore) { suona('errore'); toast(`Cartella: mi sono fermato (${errore.message}). Riprovo alla prossima apertura.`, true); }
   else if (aggiunte.length) { suona('conferma'); toast(`📁 ${nImm} immagini nuove dalla cartella sono ora disegni nella galleria`, true); }
   if (/^#\/impostazioni/.test(location.hash)) rinfrescaSotto(); else aggiornaCartellaUI();
+}
+// ---------- BACHECA PINTEREST ----------
+// I pin che Diego salva sulla sua bacheca pubblica diventano da soli disegni (a un colore + a colori), sul telefono o sul PC
+const PIN = { lavoro: false, stato: '' }, PIN_ORA = 'atelier-pin-ultimo';
+function pinterestHtml() {
+  const u = imp().home.pinterest;
+  return `<div class="cartella" id="pinbox"><b>📌 Bacheca Pinterest</b><p class="small ${u ? '' : 'muted'}">Salva i pin che ti piacciono su una tua bacheca <b>pubblica</b>: quando apri l'app (telefono o PC) li trasformo da soli in disegni, a un colore e a colori.${PIN.stato ? `<br><span class="muted">${esc(PIN.stato)}</span>` : ''}</p>
+    <div class="row pinrow"><input id="pinurl" value="${esc(u)}" placeholder="Link della bacheca, es. https://pin.it/…" inputmode="url" autocomplete="off" aria-label="Link della bacheca Pinterest"><button class="btn small pri" data-pinsalva>${u ? 'Aggiorna' : 'Collega'}</button>${u ? '<button class="btn small" data-pinora>Controlla ora</button><button class="btn small" data-pinvia>Scollega</button>' : ''}</div></div>`;
+}
+const aggiornaPinUI = () => { const c = $('#pinbox'); if (c) c.outerHTML = pinterestHtml(); };
+function nomePin(p, n) {
+  const r = riconosciTesto(p.titolo); if (r) return r.modello + ' (Pinterest)';
+  const t = String(p.titolo || '').replace(/[^\p{L}\p{N} .,'()[\]-]+/gu, ' ').replace(/\s+/g, ' ').trim();
+  return t && t.length <= 30 ? t : 'Da Pinterest ' + n;
+}
+const conColori = nome => /\)$/.test(nome) ? conSuffisso(nome.slice(0, -1), ' · colori)') : conSuffisso(nome, ' (colori)');
+async function pinterestControlla({ forza = false } = {}) {
+  const H = imp().home; if (!H.pinterest || PIN.lavoro || !navigator.onLine) return;
+  if (!forza && Date.now() - (+localStorage.getItem(PIN_ORA) || 0) < 15 * 60e3) return;
+  try { localStorage.setItem(PIN_ORA, String(Date.now())); } catch {}
+  PIN.lavoro = true; const ora = new Date().toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' });
+  if (forza) toast('📌 Controllo la bacheca…');
+  try {
+    let lista; try { lista = await api('pinterest', { method: 'POST', body: { url: H.pinterest } }); } catch (e) { PIN.stato = e.message; if (forza) { suona('errore'); toast(e.message, true); } return; }
+    const visti = new Set(imp().home.pinVisti), fatte = new Set(imp().home.galleria.map(g => g.chiave).filter(Boolean));
+    const pins = lista.pins || [], nuovi = pins.filter(p => !visti.has(p.id) && !fatte.has('pin-' + p.id)).reverse().slice(0, 8);
+    if (!nuovi.length) { PIN.stato = `Ultimo controllo alle ${ora}: nessun pin nuovo (${pins.length} sulla bacheca).`; if (forza) toast('Nessun pin nuovo sulla bacheca'); return; }
+    const { converti, inWebp } = await import('./convertitore.js');
+    const aggiunte = [], fatti = []; let num = imp().home.galleria.filter(g => g.fonte === 'pinterest' && !g.colori).length;
+    for (const [i, p] of nuovi.entries()) {
+      toast(`📌 Pinterest: trasformo ${i + 1} di ${nuovi.length}`);
+      let blob = null;
+      for (const u of [p.img, p.medio]) { try { const r = await fetch('/api/pinterest-immagine', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url: u }) }); if (r.ok) { blob = await r.blob(); break; } } catch {} }
+      if (!blob) continue;   // non scaricata: riprovo al prossimo controllo
+      const f = new File([blob], 'pin.jpg', { type: blob.type || 'image/jpeg' }), nome = nomePin(p, ++num), id = 'pin' + Date.now().toString(36) + i;
+      const base = { entrata: 'nessuna', effetto: 'nessuno', fonte: 'pinterest' };
+      try {
+        const pronto = await giaDisegno(f);
+        if (pronto) aggiunte.push({ ...base, id, nome, url: await caricaDisegno(await comeWebp(f)), chiave: 'pin-' + p.id, ...(pronto.colori ? { colori: true } : {}) });
+        else {
+          let r; try { r = await converti(f, { dettaglio: .5, spessore: 2 }); } catch { fatti.push(p.id); continue; }   // immagine che non si legge: non la riprovo
+          aggiunte.push({ ...base, id, nome, url: await caricaDisegno(await inWebp(r.linee)), chiave: 'pin-' + p.id },
+            { ...base, id: id + 'c', nome: conColori(nome), url: await caricaDisegno(await inWebp(r.colori)), colori: true, chiave: 'pin-' + p.id + '-colori' });
+        }
+        fatti.push(p.id);
+      } catch { break; }   // salvataggio non riuscito (rete): riprovo dopo
+    }
+    const att = imp().home, gia = new Set(att.galleria.map(g => g.chiave).filter(Boolean)), nuoveG = aggiunte.filter(a => !gia.has(a.chiave));
+    if (nuoveG.length || fatti.length) salvaImp({ home: { galleria: [...att.galleria, ...nuoveG], pinVisti: [...att.pinVisti, ...fatti] } });
+    PIN.stato = `Ultimo controllo alle ${ora}: ${fatti.length} pin nuovi trasformati.`;
+    if (nuoveG.length) { suona('conferma'); toast(`📌 ${fatti.length} ${fatti.length === 1 ? 'pin nuovo è' : 'pin nuovi sono'} ora disegni nella galleria`, true); }
+  } finally {
+    PIN.lavoro = false;
+    if (/^#\/impostazioni/.test(location.hash)) rinfrescaSotto();
+  }
 }
 // Immagine del pulsante Account: ritaglio quadrato al centro, 192 px, PNG (tiene la trasparenza)
 async function caricaAccount(file, zitto = false) {
@@ -1568,7 +1686,7 @@ document.addEventListener('click', e => {
 }, true);
 document.addEventListener('click', async e => {
   if (e.target.id === 'drawer') return closeDrawer();
-  const t = e.target.closest('[data-preset],[data-galfil],[data-hcol],[data-cartcollega],[data-cartcontrolla],[data-cartvia],[data-galmod],[data-galplay],[data-galopz],[data-galsw],[data-galcol],[data-galdel],[data-accvia],[data-salta],[data-noevid],[data-imp],[data-impsw],[data-prova],[data-impreset],[data-consdes],[data-consst],[data-chatcat],[data-cpk],[data-cpksalva],[data-cpkauto],[data-hkf],[data-hkapri],[data-hkreset],[data-scegliev],[data-evidenza],[data-chiedikit],[data-chiedi],[data-destab],[data-desapri],[data-desnuovo],[data-desmod],[data-desdel],[data-desaggiorna],[data-offdel],[data-cercafoto],[data-inquadra],[data-account],[data-fab],[data-syncora],[data-qta],[data-editprod],[data-addlista],[data-installa],[data-esci],[data-esporta],[data-spesakit],[data-comprato],[data-ricomprato],[data-delvoce],[data-telefono],[data-addprod],[data-kit],[data-add],[data-close],[data-liv],[data-consegnato],[data-inarrivo],[data-tab],[data-metodo],[data-passo],[data-stop]');
+  const t = e.target.closest('[data-pinsalva],[data-pinora],[data-pinvia],[data-preset],[data-galfil],[data-hcol],[data-cartcollega],[data-cartcontrolla],[data-cartvia],[data-galmod],[data-galplay],[data-galopz],[data-galsw],[data-galcol],[data-galdel],[data-accvia],[data-salta],[data-noevid],[data-imp],[data-impsw],[data-prova],[data-impreset],[data-consdes],[data-consst],[data-chatcat],[data-cpk],[data-cpksalva],[data-cpkauto],[data-hkf],[data-hkapri],[data-hkreset],[data-scegliev],[data-evidenza],[data-chiedikit],[data-chiedi],[data-destab],[data-desapri],[data-desnuovo],[data-desmod],[data-desdel],[data-desaggiorna],[data-offdel],[data-cercafoto],[data-inquadra],[data-account],[data-fab],[data-syncora],[data-qta],[data-editprod],[data-addlista],[data-installa],[data-esci],[data-esporta],[data-spesakit],[data-comprato],[data-ricomprato],[data-delvoce],[data-telefono],[data-addprod],[data-kit],[data-add],[data-close],[data-liv],[data-consegnato],[data-inarrivo],[data-tab],[data-metodo],[data-passo],[data-stop]');
   if (!t) return;
   if ('stop' in t.dataset) return; // link dentro una card
   try {
@@ -1592,10 +1710,17 @@ document.addEventListener('click', async e => {
     if (t.dataset.galfil) {
       GALFIL = t.dataset.galfil;
       $$('[data-galfil]').forEach(b => b.classList.toggle('on', b.dataset.galfil === GALFIL));
-      $$('.gal .galit[data-cat]').forEach(it => it.hidden = !(GALFIL === 'tutti' || it.dataset.cat.split(' ').includes(GALFIL)));
+      filtraGal();
       return;
     }
     if ('hcol' in t.dataset) { salvaImp({ home: { colore: t.dataset.hcol } }); const y = scrollY; render(false); scrollTo(0, y); return; }
+    if ('pinsalva' in t.dataset) {
+      const v = ($('#pinurl')?.value || '').trim();
+      if (!/pin\.it\/|pinterest\.[a-z.]+\/[^/]+/i.test(v)) { suona('errore'); return toast('Incolla il link della bacheca (Pinterest › bacheca › Condividi › Copia link)'); }
+      salvaImp({ home: { pinterest: v } }); PIN.stato = ''; aggiornaPinUI(); return pinterestControlla({ forza: true });
+    }
+    if ('pinora' in t.dataset) return pinterestControlla({ forza: true });
+    if ('pinvia' in t.dataset) { salvaImp({ home: { pinterest: '' } }); PIN.stato = ''; aggiornaPinUI(); return toast('Bacheca scollegata (i disegni restano)'); }
     if ('cartcollega' in t.dataset) return cartellaCollega();
     if ('cartcontrolla' in t.dataset) return cartellaControlla({ chiedi: true });
     if ('cartvia' in t.dataset) { await cartellaScollega(); const y = scrollY; render(false); scrollTo(0, y); return toast('Cartella scollegata (i disegni restano)'); }
@@ -1743,6 +1868,7 @@ document.addEventListener('submit', async e => {
   const t = e.target.t.value.trim(); if (t) await salvaLista([...(DB.lista || []), { testo: t, fatto: false }]);
 });
 document.addEventListener('change', async e => {
+  if (e.target.dataset.galsf) { if (e.target.dataset.galsf === 'modello') GALMOD = e.target.value; else GALSER = e.target.value; return filtraGal(); }
   if ('heroimg' in e.target.dataset) { const f = [...e.target.files]; e.target.value = ''; return openHeroImg(f); }
   if ('accimg' in e.target.dataset) { const f = e.target.files[0]; e.target.value = ''; return caricaAccount(f); }
   if (e.target.dataset.galf) return campoDisegno(e.target, true);
@@ -1805,6 +1931,7 @@ let nascostaDa = 0;
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) { nascostaDa = Date.now(); return; }
   if (CARTELLA.handle) cartellaControlla({ zitto: true });
+  pinterestControlla();
   if (nascostaDa && Date.now() - nascostaDa > 10 * 60e3 && !/^#\/home/.test(location.hash)) { $('#drawer').hidden = true; location.hash = '#/home'; }
 });
 let installa = null;
@@ -1843,7 +1970,7 @@ function boot() {
   await boot();
   await caricamento;
   if (!DB) { $('#app').innerHTML = '<div class="empty">Non riesco a parlare con il server. È aperta la finestra nera di avvia.bat?</div>'; return; }
-  render(); aggiornaAccount(); cartellaAvvio();
+  render(); aggiornaAccount(); cartellaAvvio(); setTimeout(() => pinterestControlla(), 5000);
   if (!CLOUD) api('versione').then(v => { if (v.versione !== APP_VER) avvisoRiavvio(); }).catch(avvisoRiavvio);
   else { aggiornaSync(statoRete()); window.addEventListener('atelier-sync', e => aggiornaSync(e.detail)); }
   const vista = localStorage.getItem('atelier-ver-vista');

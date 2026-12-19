@@ -427,6 +427,18 @@ async function router(url, init) {
       if (error) throw fail(502, 'Immagine non salvata: ' + error.message);
       return json(200, { url: sb.storage.from('foto').getPublicUrl(nome).data.publicUrl });
     }
+    // ---- Bacheca Pinterest: elenco dei pin (dal feed RSS della bacheca) e scarico di un'immagine ----
+    if (p[0] === 'pinterest' && m === 'POST') {
+      if (!navigator.onLine) throw fail(503, 'Per leggere la bacheca serve internet.');
+      const b = await corpo(init);
+      const r = await chiamaFunzione({ pinterest: String(b.url || '').trim() });
+      return json(200, await r.json());
+    }
+    if (p[0] === 'pinterest-immagine' && m === 'POST') {
+      const b = await corpo(init);
+      const r = await chiamaFunzione({ url: String(b.url || '').trim() });
+      return new Response(await r.blob(), { status: 200, headers: { 'Content-Type': r.headers.get('X-Tipo') || 'image/jpeg' } });
+    }
     // ---- Lista desideri: legge prezzo e disponibilità dalla pagina di un negozio ----
     if (p[0] === 'desideri-prezzo' && m === 'POST') {
       if (!navigator.onLine) throw fail(503, 'Per leggere il prezzo serve internet.');

@@ -1162,3 +1162,14 @@ button.chip.on { border-color: var(--accent); color: var(--ink); box-shadow: ins
 body[data-vista=home] #app { padding-bottom: 10px; }
 @media (max-width: 760px) { .home.home.home { padding-bottom: 76px; } }
 @media (min-width: 761px) { .home.home.home { padding-bottom: 8px; } }
+
+/* v0.13 · tendine Gundam / serie nella galleria */
+.galtendine { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: -2px 0 10px; }
+.galsel-f { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted, #9a9da1); }
+.galsel-f select { appearance: none; background: var(--card2, #2a2c2f) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23aaa' stroke-width='1.4'/%3E%3C/svg%3E") no-repeat right 9px center / 10px 6px;
+  color: inherit; color: var(--ink, #f2f2f0); border: 1px solid var(--line2, #48484c); border-radius: 8px; padding: 7px 28px 7px 10px; font: inherit; font-size: 13px; max-width: 62vw; }
+.galsel-f select:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+@media (max-width: 640px) { .galtendine { gap: 6px; } .galsel-f { flex: 1 1 140px; } .galsel-f select { flex: 1; width: 100%; max-width: none; } .galsel-f span { display: none; } }
+.pinrow { flex-wrap: wrap; gap: 6px; }
+.pinrow input { flex: 1 1 220px; min-width: 0; background: var(--card2, #2a2c2f); color: var(--ink, #f2f2f0); border: 1px solid var(--line2, #48484c); border-radius: 8px; padding: 8px 10px; font: inherit; font-size: 13px; }
+#pinbox { margin-top: 10px; }
