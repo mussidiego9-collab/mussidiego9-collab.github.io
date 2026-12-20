@@ -154,14 +154,15 @@ function liscia(p, w, tolleranza = .9) {
   return out;
 }
 // colore del pezzo vicino a ogni punto: media pesata verso i colori più vivi (il bianco dove non c'è colore)
-function campoColore(rgb, w, h) {
+function campoColore(rgb, w, h, rc = 2, chiaro = null) {   // chiaro: stessa immagine con le zone scure alzate (solo per il peso)
   const R = new Float32Array(w * h), G = new Float32Array(w * h), B = new Float32Array(w * h), P = new Float32Array(w * h);
   for (let i = 0; i < w * h; i++) {
     const r = rgb[i * 4], g = rgb[i * 4 + 1], b = rgb[i * 4 + 2], mx = Math.max(r, g, b), s = mx ? (mx - Math.min(r, g, b)) / mx : 0;
-    const p = Math.pow(s * mx / 255, 1.5) + .002, [cr, cg, cb] = acceso(r, g, b, .6);
+    const v = chiaro ? Math.max(chiaro[i * 4], chiaro[i * 4 + 1], chiaro[i * 4 + 2]) : mx;
+    const p = Math.pow(s * v / 255, 1.5) + .002, [cr, cg, cb] = acceso(r, g, b, .6);
     R[i] = cr * p; G[i] = cg * p; B[i] = cb * p; P[i] = p;
   }
-  const [r2, g2, b2, p2] = [R, G, B, P].map(c => sfoca(c, w, h, 2));
+  const [r2, g2, b2, p2] = [R, G, B, P].map(c => sfoca(c, w, h, rc));
   return (x, y) => { const i = Math.min(h - 1, y | 0) * w + Math.min(w - 1, x | 0), p = p2[i], f = Math.min(1, p / .08);
     return `rgb(${Math.round(r2[i] / p * f + 238 * (1 - f))},${Math.round(g2[i] / p * f + 240 * (1 - f))},${Math.round(b2[i] / p * f + 242 * (1 - f))})`; };
 }
@@ -194,6 +195,26 @@ function appiattisci(rgb, w, h, passate = 2, r = 3, sc = 24) {
   const out = new Uint8ClampedArray(w * h * 4); for (let i = 0; i < w * h; i++) { out[i * 4] = R[i]; out[i * 4 + 1] = G[i]; out[i * 4 + 2] = B[i]; out[i * 4 + 3] = 255; }
   return out;
 }
+// assottiglia una maschera a linee larghe 1 pixel (Zhang-Suen)
+function scheletro(M, w, h) {
+  const S = Uint8Array.from(M), via = [];
+  for (let cambio = true, it = 0; cambio && it < 40; it++) {
+    cambio = false;
+    for (const fase of [0, 1]) {
+      via.length = 0;
+      for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) {
+        const i = y * w + x; if (!S[i]) continue;
+        const p2 = S[i - w], p3 = S[i - w + 1], p4 = S[i + 1], p5 = S[i + w + 1], p6 = S[i + w], p7 = S[i + w - 1], p8 = S[i - 1], p9 = S[i - w - 1];
+        const B = p2 + p3 + p4 + p5 + p6 + p7 + p8 + p9; if (B < 2 || B > 6) continue;
+        const A = (!p2 && p3) + (!p3 && p4) + (!p4 && p5) + (!p5 && p6) + (!p6 && p7) + (!p7 && p8) + (!p8 && p9) + (!p9 && p2); if (A !== 1) continue;
+        if (fase === 0 ? (p2 * p4 * p6 || p4 * p6 * p8) : (p2 * p4 * p8 || p2 * p6 * p8)) continue;
+        via.push(i);
+      }
+      if (via.length) { cambio = true; for (const i of via) S[i] = 0; }
+    }
+  }
+  return S;
+}
 // chiude le linee: ogni estremo libero viene prolungato fino alla linea più vicina che sta "davanti" (placche chiuse, niente buchi)
 function chiudiLinee(tr, w, h) {
   const R = Math.max(8, w * .03), cs = Math.ceil(R), GW = Math.ceil(w / cs), GH = Math.ceil(h / cs), griglia = new Map();
@@ -221,6 +242,34 @@ function chiudiLinee(tr, w, h) {
     }
   });
   return { ponti, legati };
+}
+// scritte: tante figure piccole, alte uguali e in fila (titoli, didascalie, firme) → le tolgo, il Gundam resta
+function togliScritte(E, w, h) {
+  const D = ingrossa(Float32Array.from(E), w, h, 2), L = new Int32Array(w * h), box = [null]; let n = 0;
+  for (let i = 0; i < w * h; i++) if (D[i] && !L[i]) {
+    n++; const b = [w, h, 0, 0, 0], st = [i]; L[i] = n;
+    while (st.length) { const j = st.pop(), x = j % w, y = (j / w) | 0; b[4]++; if (x < b[0]) b[0] = x; if (y < b[1]) b[1] = y; if (x > b[2]) b[2] = x; if (y > b[3]) b[3] = y;
+      for (const o of [x > 0 ? -1 : 0, x < w - 1 ? 1 : 0, -w, w]) { const k = j + o; if (o && k >= 0 && k < w * h && D[k] && !L[k]) { L[k] = n; st.push(k); } } }
+    box.push(b);
+  }
+  const maxH = h * .045, maxW = w * .08, cand = [], via = new Set();
+  for (let l = 1; l <= n; l++) { const b = box[l], bw = b[2] - b[0] + 1, bh = b[3] - b[1] + 1;
+    if (bh <= maxH && bh >= 8 && bw >= bh * 2.2 && b[4] / (bw * bh) > .38) { via.add(l); continue; }   // riga di testo: blocco basso, largo e fitto
+    if (bh <= maxH && bw <= maxW && bh >= 6) cand.push({ l, x0: b[0], x1: b[2], cy: (b[1] + b[3]) / 2, h: bh }); }
+  // lettere o parole in fila: centri alla stessa altezza, altezze simili, vicine tra loro
+  cand.sort((a, b) => a.cy - b.cy || a.x0 - b.x0);
+  const usati = new Uint8Array(cand.length);
+  for (let i = 0; i < cand.length; i++) {
+    if (usati[i]) continue; const riga = [i];
+    for (let j = i + 1; j < cand.length && cand[j].cy - cand[i].cy < cand[i].h * .35; j++) if (Math.abs(cand[j].h - cand[i].h) <= Math.max(3, cand[i].h * .35)) riga.push(j);
+    riga.sort((a, b) => cand[a].x0 - cand[b].x0);
+    let gruppo = [riga[0]];
+    const chiudi = () => { if (gruppo.length >= 3) gruppo.forEach(k => { via.add(cand[k].l); usati[k] = 1; }); };
+    for (let k = 1; k < riga.length; k++) { const a = cand[gruppo[gruppo.length - 1]], b = cand[riga[k]]; if (b.x0 - a.x1 <= Math.max(a.h, b.h) * 1.2) gruppo.push(riga[k]); else { chiudi(); gruppo = [riga[k]]; } }
+    chiudi();
+  }
+  if (via.size) for (let i = 0; i < w * h; i++) if (E[i] && via.has(L[i])) E[i] = 0;
+  return E;
 }
 // la sagoma esterna (tutto quello che non è raggiungibile dal bordo dell'immagine) → tracciati da disegnare più marcati
 function sagoma(mono, w, h) {
@@ -282,7 +331,7 @@ function centra(src, w, h, A, margine = .02) {
  * Restituisce { linee, colori, scribble? } come canvas quadrati (sfondo trasparente).
  */
 export async function converti(src, opz = {}) {
-  const { dettaglio = .5, spessore = 2, tonoK = 14, locale = .6, sagomaW = 1.5, metodo = 'auto', ritaglio = null, occhi = [], scribble = false, velatura = metodo === 'luce' ? .3 : 0 } = opz;
+  const { dettaglio = .5, spessore = 2, tonoK = 14, locale = .6, sagomaW = 1.5, rdp = 1.1, fondi = 2, scritte = true, metodo = 'auto', ritaglio = null, occhi = [], scribble = false, velatura = metodo === 'luce' ? .3 : 0 } = opz;
   const { w, h, rgb } = await prepara(src, ritaglio);
   const Y = luma(rgb, w, h), bg = coloreSfondo(rgb, w, h);
   const tratto = metodo === 'tratto' || (metodo === 'auto' && eLineArt(Y, rgb));
@@ -296,7 +345,14 @@ export async function converti(src, opz = {}) {
     A = ingrossa(A, w, h, Math.max(0, spessore - 2));
   } else {   // foto o illustrazione: linee nette come un disegno vettoriale
     const piatto = appiattisci(tonoK ? tono(rgb, tonoK) : rgb, w, h), Yp = luma(piatto, w, h);
-    let tr = catene(bordiColore(piatto, Yp, w, h, dettaglio, locale), w, h, Math.round(w * .018)).map(p => liscia(p, w)).filter(p => p.length > 1);
+    let E = bordiColore(piatto, Yp, w, h, dettaglio, locale);
+    if (fondi) {   // linee doppie vicine (i due lati di un contorno nero) → una sola linea al centro; chiude anche i buchi piccoli
+      const D = ingrossa(Float32Array.from(E), w, h, fondi), B = new Uint8Array(w * h); for (let i = 0; i < w * h; i++) B[i] = D[i] ? 1 : 0;
+      E = scheletro(B, w, h);
+    }
+    for (let x = 0; x < w; x++) E[x] = E[(h - 1) * w + x] = 0; for (let y = 0; y < h; y++) E[y * w] = E[y * w + w - 1] = 0;
+    if (scritte) E = togliScritte(E, w, h);
+    let tr = catene(E, w, h, Math.round(w * .018)).map(p => liscia(p, w, rdp)).filter(p => p.length > 1);
     const { ponti, legati } = chiudiLinee(tr, w, h);
     // via i pezzetti corti rimasti isolati (grana, scritte piccole): restano le linee che formano le placche
     const lung = p => p.reduce((s, q, i) => i ? s + Math.hypot(q[0] - p[i - 1][0], q[1] - p[i - 1][1]) : 0, 0);
@@ -304,7 +360,7 @@ export async function converti(src, opz = {}) {
     const bozza = disegnaTracciati(tr, w, h, spessore, null);
     const contorno = sagoma(bozza, w, h).map(p => Object.assign(p, { w: sagomaW }));
     tr = tr.concat(contorno);
-    const colore = campoColore(tonoK ? tono(rgb, tonoK * 1.5) : rgb, w, h);
+    const colore = campoColore(rgb, w, h, 3, tonoK ? tono(rgb, tonoK) : null);
     vett = { mono: disegnaTracciati(tr, w, h, spessore, null), col: disegnaTracciati(tr, w, h, spessore, colore) };
     A = alfaPulito(vett.mono, w, h);
   }
@@ -378,3 +434,4 @@ export async function inWebp(c) {
   if (c.convertToBlob) return c.convertToBlob({ type: 'image/webp', quality: .9 });
   return new Promise(ok => c.toBlob(ok, 'image/webp', .9));
 }
+

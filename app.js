@@ -16,8 +16,9 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 const eur = n => (+n || 0).toLocaleString('it-IT', { style: 'currency', currency: 'EUR' });
 const money = (n, v) => v === 'EUR' ? eur(n) : `${(+n).toLocaleString('it-IT')} ${v === 'JPY' ? '¥' : esc(v)}`;
 const dataIt = d => d ? new Date(d + 'T12:00').toLocaleDateString('it-IT', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
-const APP_VER = '0.14.2';
+const APP_VER = '0.14.3';
 const NOVITA = [
+  'Disegni dalle immagini più precisi: dove un contorno nero dava due linee vicine ora ce n\'è una sola, le linee sono più dritte e pulite, le scritte e le didascalie dei poster vengono tolte (quasi sempre), i colori restano quelli dei pezzi. Per rifare i pin già trasformati: Impostazioni › Home e sfondo › Disegni automatici › "Rifai con le linee nuove".',
   'Impostazioni rifatte più pulite: in cima vedi la tua Home e apri lo studio, sotto un elenco semplice. Galleria e disegni automatici hanno la loro pagina.',
   'Disegni dalle immagini: ora prendo le linee anche nelle parti scure o nere del Gundam (prima restavano vuote), con una soglia che si adatta zona per zona.',
   'Linee più nette nei disegni che l\'app crea da sola (Pinterest, cartella, immagini che carichi): prima appiattisco le superfici, poi chiudo le linee aperte così ogni placca è chiusa, tolgo i pezzetti sparsi e marco di più la sagoma esterna. In Impostazioni › Home e sfondo › Bacheca Pinterest c\'è "Rifai con le linee nuove" per i pin già trasformati.',
