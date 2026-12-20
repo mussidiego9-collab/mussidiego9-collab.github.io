@@ -95,7 +95,7 @@ function stira(Y) {
   return Y.map(v => Math.max(0, Math.min(255, (v - lo) * k)));
 }
 // bordi su luminosità + colore insieme (così si vedono anche i confini tra due colori ugualmente chiari)
-function bordiColore(rgb, Y, w, h, dettaglio) {
+function bordiColore(rgb, Y, w, h, dettaglio, locale = 0) {
   const Cr = new Float32Array(w * h), Cb = new Float32Array(w * h);
   for (let i = 0; i < w * h; i++) { Cr[i] = (rgb[i * 4] - Y[i]) * .8; Cb[i] = (rgb[i * 4 + 2] - Y[i]) * .8; }
   const ch = [sfoca(stira(Y), w, h, 1), sfoca(Cr, w, h, 2), sfoca(Cb, w, h, 2)];
@@ -108,6 +108,11 @@ function bordiColore(rgb, Y, w, h, dettaglio) {
       const m = gx * gx + gy * gy; if (m > best) { best = m; bgx = gx; bgy = gy; }
     }
     Gm[i] = Math.sqrt(best); Dm[i] = Math.atan2(bgy, bgx);
+  }
+  // soglia locale: ogni bordo conta rispetto a quelli vicini (le zone scure hanno bordi deboli ma veri)
+  if (locale) {
+    let tot = 0; for (let i = 0; i < Gm.length; i++) tot += Gm[i]; const media = tot / Gm.length, Lm = sfoca(Gm, w, h, Math.round(w * .02));
+    for (let i = 0; i < Gm.length; i++) Gm[i] = Gm[i] / (Lm[i] + media * locale);
   }
   const N = new Float32Array(w * h);
   for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) {
@@ -159,6 +164,12 @@ function campoColore(rgb, w, h) {
   const [r2, g2, b2, p2] = [R, G, B, P].map(c => sfoca(c, w, h, 2));
   return (x, y) => { const i = Math.min(h - 1, y | 0) * w + Math.min(w - 1, x | 0), p = p2[i], f = Math.min(1, p / .08);
     return `rgb(${Math.round(r2[i] / p * f + 238 * (1 - f))},${Math.round(g2[i] / p * f + 240 * (1 - f))},${Math.round(b2[i] / p * f + 242 * (1 - f))})`; };
+}
+// alza le zone scure (scala logaritmica): così anche le parti nere o viola scuro hanno i loro bordi, come quelle chiare
+function tono(rgb, k = 14) {
+  const L = new Uint8ClampedArray(256), n = Math.log1p(255 / k); for (let v = 0; v < 256; v++) L[v] = 255 * Math.log1p(v / k) / n;
+  const out = new Uint8ClampedArray(rgb.length); for (let i = 0; i < rgb.length; i += 4) { out[i] = L[rgb[i]]; out[i + 1] = L[rgb[i + 1]]; out[i + 2] = L[rgb[i + 2]]; out[i + 3] = 255; }
+  return out;
 }
 // appiattisce le superfici tenendo i bordi (filtro bilaterale): spariscono graffi, riflessi e grana, restano i confini tra le placche
 function appiattisci(rgb, w, h, passate = 2, r = 3, sc = 24) {
@@ -271,7 +282,7 @@ function centra(src, w, h, A, margine = .02) {
  * Restituisce { linee, colori, scribble? } come canvas quadrati (sfondo trasparente).
  */
 export async function converti(src, opz = {}) {
-  const { dettaglio = .5, spessore = 2, metodo = 'auto', ritaglio = null, occhi = [], scribble = false, velatura = metodo === 'luce' ? .3 : 0 } = opz;
+  const { dettaglio = .5, spessore = 2, tonoK = 14, locale = .6, sagomaW = 1.5, metodo = 'auto', ritaglio = null, occhi = [], scribble = false, velatura = metodo === 'luce' ? .3 : 0 } = opz;
   const { w, h, rgb } = await prepara(src, ritaglio);
   const Y = luma(rgb, w, h), bg = coloreSfondo(rgb, w, h);
   const tratto = metodo === 'tratto' || (metodo === 'auto' && eLineArt(Y, rgb));
@@ -284,16 +295,16 @@ export async function converti(src, opz = {}) {
     A = new Float32Array(w * h); for (let i = 0; i < w * h; i++) A[i] = Math.max(0, Math.min(1, (200 - Y[i]) / 120));
     A = ingrossa(A, w, h, Math.max(0, spessore - 2));
   } else {   // foto o illustrazione: linee nette come un disegno vettoriale
-    const piatto = appiattisci(rgb, w, h), Yp = luma(piatto, w, h);
-    let tr = catene(bordiColore(piatto, Yp, w, h, dettaglio), w, h, Math.round(w * .018)).map(p => liscia(p, w)).filter(p => p.length > 1);
+    const piatto = appiattisci(tonoK ? tono(rgb, tonoK) : rgb, w, h), Yp = luma(piatto, w, h);
+    let tr = catene(bordiColore(piatto, Yp, w, h, dettaglio, locale), w, h, Math.round(w * .018)).map(p => liscia(p, w)).filter(p => p.length > 1);
     const { ponti, legati } = chiudiLinee(tr, w, h);
     // via i pezzetti corti rimasti isolati (grana, scritte piccole): restano le linee che formano le placche
     const lung = p => p.reduce((s, q, i) => i ? s + Math.hypot(q[0] - p[i - 1][0], q[1] - p[i - 1][1]) : 0, 0);
     tr = tr.filter((p, t) => legati[t] || lung(p) > w * .045).concat(ponti);
     const bozza = disegnaTracciati(tr, w, h, spessore, null);
-    const contorno = sagoma(bozza, w, h).map(p => Object.assign(p, { w: 1.5 }));
+    const contorno = sagoma(bozza, w, h).map(p => Object.assign(p, { w: sagomaW }));
     tr = tr.concat(contorno);
-    const colore = campoColore(rgb, w, h);
+    const colore = campoColore(tonoK ? tono(rgb, tonoK * 1.5) : rgb, w, h);
     vett = { mono: disegnaTracciati(tr, w, h, spessore, null), col: disegnaTracciati(tr, w, h, spessore, colore) };
     A = alfaPulito(vett.mono, w, h);
   }

@@ -16,8 +16,10 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 const eur = n => (+n || 0).toLocaleString('it-IT', { style: 'currency', currency: 'EUR' });
 const money = (n, v) => v === 'EUR' ? eur(n) : `${(+n).toLocaleString('it-IT')} ${v === 'JPY' ? '¥' : esc(v)}`;
 const dataIt = d => d ? new Date(d + 'T12:00').toLocaleDateString('it-IT', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
-const APP_VER = '0.14.1';
+const APP_VER = '0.14.2';
 const NOVITA = [
+  'Impostazioni rifatte più pulite: in cima vedi la tua Home e apri lo studio, sotto un elenco semplice. Galleria e disegni automatici hanno la loro pagina.',
+  'Disegni dalle immagini: ora prendo le linee anche nelle parti scure o nere del Gundam (prima restavano vuote), con una soglia che si adatta zona per zona.',
   'Linee più nette nei disegni che l\'app crea da sola (Pinterest, cartella, immagini che carichi): prima appiattisco le superfici, poi chiudo le linee aperte così ogni placca è chiusa, tolgo i pezzetti sparsi e marco di più la sagoma esterna. In Impostazioni › Home e sfondo › Bacheca Pinterest c\'è "Rifai con le linee nuove" per i pin già trasformati.',
   'Impostazioni in ordine: la prima pagina ha cinque sezioni (Home e sfondo, Aspetto, Suoni, Avvio e animazioni, Account) e tocchi quella che ti serve.',
   'Studio Home: tocchi un disegno e si apre una Home simulata, come sul telefono o sul PC, che cambia mentre scegli sfondo, colori, stile delle linee, entrata, effetto, aureola, grandezza e posizione. Poi "Applica alla Home".',
@@ -945,86 +947,71 @@ function aggiornaAccount() {
 }
 const opz = (nome, val, lista, render) => `<div class="opz" role="radiogroup">${Object.entries(lista).filter(([id, o]) => !o.segreto || imp().segreti.includes(id) || val === id).map(([id, o]) => `<button class="op ${val === id ? 'on' : ''} ${o.segreto ? 'segreto' : ''}" role="radio" aria-checked="${val === id}" data-imp="${nome}" data-v="${id}">${render(id, o)}</button>`).join('')}</div>`;
 const interruttore = (nome, on, testo, sotto = '') => `<button class="swi ${on ? 'on' : ''}" role="switch" aria-checked="${on}" data-impsw="${nome}"><span class="swi-t"><b>${testo}</b>${sotto ? `<small>${sotto}</small>` : ''}</span><i></i></button>`;
-// Impostazioni divise in sezioni: dalla pagina principale scegli cosa cambiare
+// Impostazioni: pagina principale pulita (anteprima della Home + elenco), ogni sezione nella sua pagina
 const SEZ_IMP = {
-  home: { nome: 'Home e sfondo', ico: 'home', desc: () => `Studio dal vivo, ${imp().home.preset.length} preset, ${imp().home.galleria.length} disegni` },
-  aspetto: { nome: 'Aspetto', ico: 'impostazioni', desc: () => `Set pronti, tema ${TEMI[imp().tema].nome}, colori e scrittura` },
-  suoni: { nome: 'Suoni', ico: 'suono', desc: () => imp().suoni ? `Set ${SET_SUONI[imp().set].nome}, volume ${Math.round(imp().volume * 100)}%` : 'Spenti' },
-  avvio: { nome: 'Avvio e animazioni', ico: 'grafico', desc: () => `${AVVII[imp().avvio].nome} · animazioni ${ANIMAZIONI[imp().animazioni].nome.toLowerCase()}` },
-  account: { nome: 'Account', ico: 'account', desc: () => 'Pulsante in alto, sincronizzazione, installazione e novità' },
+  home: { nome: 'Home e sfondo', ico: 'home', desc: () => { const H = imp().home; return H.rotazione === 'preset' && H.preset.length ? `Rotazione di ${H.presetGiro.length || H.preset.length} preset` : (lookAttivo().g?.nome || 'Nessun disegno'); } },
+  aspetto: { nome: 'Aspetto', ico: 'impostazioni', desc: () => `${TEMI[imp().tema].nome} · ${CARATTERI[imp().carattere].nome}` },
+  suoni: { nome: 'Suoni', ico: 'suono', desc: () => imp().suoni ? `${SET_SUONI[imp().set].nome} · ${Math.round(imp().volume * 100)}%` : 'Spenti' },
+  avvio: { nome: 'Avvio e animazioni', ico: 'grafico', desc: () => `${AVVII[imp().avvio].nome} · ${ANIMAZIONI[imp().animazioni].nome}` },
+  account: { nome: 'Account', ico: 'account', desc: () => 'Immagine, sincronizzazione, app' },
+  galleria: { nome: 'Galleria dei disegni', padre: 'home', desc: () => `${imp().home.galleria.length} disegni` },
+  automatici: { nome: 'Disegni automatici', padre: 'home', desc: () => [imp().home.pinterest ? 'Pinterest collegata' : '', CARTELLA.handle ? 'cartella collegata' : ''].filter(Boolean).join(' · ') || 'Pinterest e cartella del PC' },
 };
 const miniLook = L => {
   if (!L?.g) return '<span class="mini vuoto">—</span>';
   const g = L.g, tinta = !g.colori && !g.svg && L.stile !== 'linee';
   return `<span class="mini" style="--hc:${L.colore || 'var(--accent)'}">${L.fondale !== 'nessuno' ? `<span class="fondale fd-${L.fondale}" style="--fi:${L.intensita}"></span>` : ''}${g.svg ? `<span class="mini-svg">${MECHA_SVG}</span>` : tinta ? `<span class="mini-tinta" style="--hero:url('${esc(g.url)}')"></span>` : `<img src="${esc(g.url)}" alt="" loading="lazy">`}</span>`;
 };
+const riga = (href, ico, nome, valore, extra = '') => `<a class="imp-riga" href="${href}">${ico ? `<span class="ir-ico">${ico}</span>` : ''}<span class="ir-t"><b>${nome}</b>${valore ? `<small>${esc(valore)}</small>` : ''}</span>${extra}<span class="ir-go" aria-hidden="true">›</span></a>`;
+const gruppo = (titolo, corpo, nota = '') => `<section class="imp-gruppo">${titolo ? `<h2 class="imp-gt">${titolo}</h2>` : ''}<div class="imp-box">${corpo}</div>${nota ? `<p class="imp-nota">${nota}</p>` : ''}</section>`;
+// scelta singola come elenco (✓ a destra): più pulito dei riquadri
+const scelta = (nome, val, lista) => Object.entries(lista).filter(([id, o]) => !o.segreto || imp().segreti.includes(id) || val === id).map(([id, o]) => `<button class="imp-riga scelta ${val === id ? 'on' : ''}" role="radio" aria-checked="${val === id}" data-imp="${nome}" data-v="${id}"><span class="ir-t"><b>${o.nome}</b>${o.desc ? `<small>${o.desc}</small>` : ''}</span><span class="ir-ok" aria-hidden="true">${val === id ? '✓' : ''}</span></button>`).join('');
 function viewImpostazioni() {
-  const I = imp(), H = I.home, sez = (location.hash.split('/')[2] || '').replace(/\W/g, '');
+  const I = imp(), H = I.home, sez = (location.hash.split('/')[2] || '').replace(/\W/g, ''), L = lookAttivo();
   const presetOn = id => { const p = PRESET[id]; return Object.entries(p.imp).every(([k, v]) => I[k] === v) && Object.entries(p.home).every(([k, v]) => H[k] === v); };
-  if (!SEZ_IMP[sez]) return `${titolo('SYS·09 / IMPOSTAZIONI', 'IMPOSTAZIONI', '', 'Scegli cosa vuoi cambiare. Tutto vale su telefono e PC.')}
-    <div class="impmenu">${Object.entries(SEZ_IMP).map(([id, z]) => `<a class="impvoce brk" href="#/impostazioni/${id}"><span class="iv-ico">${icoSez(z.ico, 24)}</span><span class="iv-t"><b>${z.nome}</b><small>${esc(z.desc())}</small></span>${id === 'home' ? `<span class="pc-pv iv-pv">${miniLook(lookAttivo())}</span>` : ''}<span class="iv-go">›</span></a>`).join('')}</div>`;
-  const z = SEZ_IMP[sez], corpo = { home: () => `
-  <section class="impsez brk"><h2>Studio Home</h2>
-    <p class="muted small">Così è la tua Home adesso. Nello studio cambi disegno, sfondo, colori e animazioni e vedi subito il risultato su una Home simulata, poi lo applichi o lo salvi come preset.</p>
-    <button class="studio-card" data-studio><span class="pc-pv grande">${miniLook(lookAttivo())}</span><span class="studio-t"><b>Apri lo studio</b><small>${esc(lookAttivo().g?.nome || 'Nessun disegno')}${H.rotazione === 'preset' && H.preset.length ? ' · rotazione dei preset accesa' : ''}</small></span><span class="studio-go">›</span></button>
-  </section>
-  <section class="impsez brk" id="imp-preset"><h2>I miei preset</h2>
-    <p class="muted small">Un preset ricorda disegno, sfondo, colori e animazioni. Mettine fino a 10 nella rotazione: a ogni apertura la Home ne mostra uno a caso.</p>
-    ${H.preset.length ? `<div class="swis"><button class="swi ${H.rotazione === 'preset' ? 'on' : ''}" role="switch" aria-checked="${H.rotazione === 'preset'}" data-protaz><span class="swi-t"><b>Rotazione dei preset</b><small>${H.presetGiro.length ? `${H.presetGiro.length} di 10 preset in rotazione` : 'Tutti i preset, finché non ne scegli tu'}</small></span><i></i></button></div>` : ''}
-    <div class="presets">${H.preset.map(p => { const L = lookDaPreset(p), giro = H.presetGiro.includes(p.id); return `<div class="pcard ${giro ? 'giro' : ''} ${lookAttivo().preset === p.id ? 'ora' : ''}"><button class="pc-apri" data-papri="${esc(p.id)}"><span class="pc-pv">${L ? miniLook(L) : '<span class="mini vuoto">Disegno tolto</span>'}</span><b>${esc(p.nome)}</b></button><button class="chip small ${giro ? 'on' : ''}" data-pgiro="${esc(p.id)}" aria-pressed="${giro}">${giro ? '✓ In rotazione' : '🔀 In rotazione'}</button></div>`; }).join('')}
-      <button class="pcard pnuovo" data-pnuovo><span class="pc-pv"><span class="mini vuoto">＋</span></span><b>Nuovo preset</b><small>Parte dalla Home di adesso</small></button></div>
-  </section>
-  <section class="impsez brk" id="imp-home"><h2>Galleria dei disegni</h2>
-    <p class="muted small">Tocca un disegno per aprirlo nello studio. Le immagini nuove arrivano da sole dalla bacheca Pinterest e dalla cartella del PC.</p>
+  const anteprima = (href) => `<div class="imp-hero">${href ? `<a class="ih-pv" href="${href}" aria-label="Home e sfondo">` : '<button class="ih-pv" data-studio aria-label="Apri lo studio">'}<span class="pc-pv">${miniLook(L)}</span>${href ? '</a>' : '</button>'}
+    <div class="ih-t"><span class="code">LA TUA HOME</span><b>${esc(L.g?.nome || 'Solo lo sfondo')}</b><small>${esc([L.fondale && L.fondale !== 'nessuno' ? 'Sfondo ' + (FONDALI[L.fondale]?.nome || '').toLowerCase() : 'Senza sfondo', H.rotazione === 'preset' && H.preset.length ? 'preset a rotazione' : ''].filter(Boolean).join(' · '))}</small>
+    <button class="btn pri" data-studio>Apri lo studio</button></div></div>`;
+  if (!SEZ_IMP[sez]) return `<div class="imp-pag">${titolo('SYS·09', 'IMPOSTAZIONI', '', '')}${anteprima('#/impostazioni/home')}
+    ${gruppo('', ['home', 'aspetto', 'suoni', 'avvio', 'account'].map(id => riga('#/impostazioni/' + id, icoSez(SEZ_IMP[id].ico, 20), SEZ_IMP[id].nome, SEZ_IMP[id].desc())).join(''))}</div>`;
+  const z = SEZ_IMP[sez], corpo = { home: () => `${anteprima('')}
+  <section class="imp-gruppo"><div class="imp-gt-r"><h2 class="imp-gt">I miei preset</h2>${H.preset.length ? `<button class="swi mini-sw ${H.rotazione === 'preset' ? 'on' : ''}" role="switch" aria-checked="${H.rotazione === 'preset'}" data-protaz><span class="swi-t"><b>Rotazione</b></span><i></i></button>` : ''}</div>
+    <div class="presets">${H.preset.map(p => { const Lp = lookDaPreset(p), giro = H.presetGiro.includes(p.id); return `<div class="pcard ${giro ? 'giro' : ''} ${L.preset === p.id ? 'ora' : ''}"><button class="pc-apri" data-papri="${esc(p.id)}"><span class="pc-pv">${Lp ? miniLook(Lp) : '<span class="mini vuoto">Disegno tolto</span>'}</span><b>${esc(p.nome)}</b></button><button class="pc-giro ${giro ? 'on' : ''}" data-pgiro="${esc(p.id)}" aria-pressed="${giro}" title="${giro ? 'In rotazione: tocca per togliere' : 'Metti in rotazione'}">${giro ? '🔀 Sì' : '🔀 No'}</button></div>`; }).join('')}
+      <button class="pcard pnuovo" data-pnuovo><span class="pc-pv"><span class="mini vuoto">＋</span></span><b>Nuovo preset</b></button></div>
+    <p class="imp-nota">${H.preset.length ? `${H.presetGiro.length || H.preset.length} di 10 in rotazione: a ogni apertura uno a caso.` : 'Crea un look nello studio e salvalo: potrai alternarne fino a 10.'}</p></section>
+  ${gruppo('Disegni', riga('#/impostazioni/galleria', icoSez('magazzino', 20), 'Galleria', SEZ_IMP.galleria.desc()) + riga('#/impostazioni/automatici', '📌', 'Disegni automatici', SEZ_IMP.automatici.desc()))}
+  ${gruppo('All\'apertura mostra', scelta('home.rotazione', H.rotazione, ROTAZIONI))}
+  ${gruppo('Nella Home', interruttore('home.evidenza', H.evidenza, 'Kit in evidenza', 'Con "Riprendi da qui"') + interruttore('home.numeri', H.numeri, 'Numeri rapidi', 'In arrivo, da comprare, consigliati') + interruttore('home.saluto', H.saluto, 'Saluto'))}`,
+  galleria: () => `<section class="imp-gruppo gal-pag">
     <div class="galfiltri" role="group" aria-label="Filtra i disegni">${Object.entries(GAL_FILTRI).map(([id, n]) => [id, n, id === 'tutti' ? H.galleria.length : H.galleria.filter(g => catDisegno(g).includes(id)).length]).filter(([id, , c]) => c || id === 'tutti' || GALFIL === id).map(([id, n, c]) => `<button class="chip ${GALFIL === id ? 'on' : ''}" data-galfil="${id}">${n} <small>${c}</small></button>`).join('')}</div>
     ${filtriGalHtml(H.galleria)}
-    <div class="gal" data-f="${GALFIL}">${H.galleria.map(g => `<div class="galit ${H.disegno === g.id ? 'on' : ''}" data-gid="${esc(g.id)}" data-cat="${catDisegno(g).join(' ')}" ${visibileGal(g) ? '' : 'hidden'}><button class="galsel" data-studis="${esc(g.id)}"><span class="dis-pv">${g.aureola.on ? '<i class="gal-aur"></i>' : ''}${g.svg ? MECHA_SVG : `<img src="${esc(g.url)}" alt="" loading="lazy">`}</span><b>${esc(g.nome)}</b><small>${esc(riconosci(g).modello)}</small></button></div>`).join('')}
-      <div class="galit ${H.disegno === 'nessuno' ? 'on' : ''}"><button class="galsel" data-imp="home.disegno" data-v="nessuno"><span class="dis-pv"><span>—</span></span><b>Nessun disegno</b><small>Solo lo sfondo</small></button></div>
-      <label class="galit galadd"><span class="dis-pv"><span>＋</span></span><b>Aggiungi immagini</b><small>Anche più di una, o il pacchetto .zip</small><input type="file" accept="image/*,.json,application/json,.zip,application/zip" multiple hidden data-heroimg></label></div>
-  </section>
-  <section class="impsez brk"><h2>Disegni automatici</h2>${cartellaHtml()}${pinterestHtml()}</section>
-  <section class="impsez brk"><h2>Cosa mostrare</h2>
-    <h3>Quale disegno</h3>${opz('home.rotazione', H.rotazione, ROTAZIONI, (id, r) => `<b>${r.nome}</b>${r.desc ? `<small>${r.desc}</small>` : ''}`)}
-    <h3>Nella Home</h3><div class="swis">${interruttore('home.evidenza', H.evidenza, 'Kit in evidenza', 'La scheda con "Riprendi da qui"')}
-    ${interruttore('home.numeri', H.numeri, 'Numeri rapidi', 'In arrivo, da comprare, consigliati')}
-    ${interruttore('home.saluto', H.saluto, 'Saluto', 'Buongiorno / Buonasera in alto')}</div>
-  </section>`, aspetto: () => `
-  <section class="impsez brk"><h2>Set pronti</h2><p class="muted small">Un tocco cambia tema, colore, scrittura, fondale, stile del disegno e suoni, ispirati a una serie. Poi puoi cambiare ogni cosa qui sotto: quella è la tua versione personalizzata.</p>
+    <div class="gal" data-f="${GALFIL}"><label class="galit galadd"><span class="dis-pv"><span>＋</span></span><b>Aggiungi</b><small>Immagini o pacchetto .zip</small><input type="file" accept="image/*,.json,application/json,.zip,application/zip" multiple hidden data-heroimg></label>
+      ${H.galleria.map(g => `<div class="galit ${H.disegno === g.id ? 'on' : ''}" data-gid="${esc(g.id)}" data-cat="${catDisegno(g).join(' ')}" ${visibileGal(g) ? '' : 'hidden'}><button class="galsel" data-studis="${esc(g.id)}"><span class="dis-pv">${g.aureola.on ? '<i class="gal-aur"></i>' : ''}${g.svg ? MECHA_SVG : `<img src="${esc(g.url)}" alt="" loading="lazy">`}</span><b>${esc(g.nome)}</b><small>${esc(riconosci(g).modello)}</small></button></div>`).join('')}
+      <div class="galit ${H.disegno === 'nessuno' ? 'on' : ''}"><button class="galsel" data-imp="home.disegno" data-v="nessuno"><span class="dis-pv"><span>—</span></span><b>Nessun disegno</b><small>Solo lo sfondo</small></button></div></div>
+    <p class="imp-nota">Tocca un disegno per aprirlo nello studio.</p></section>`,
+  automatici: () => `<section class="imp-gruppo">${pinterestHtml()}</section><section class="imp-gruppo">${cartellaHtml()}</section>`,
+  aspetto: () => `
+  <section class="imp-gruppo"><h2 class="imp-gt">Set pronti</h2>
     <div class="preset">${Object.entries(PRESET).map(([id, p]) => { const t = TEMI[p.imp.tema].v; return `<button class="pre ${presetOn(id) ? 'on' : ''}" data-preset="${id}" style="--pb:${t.bg || '#1c1d1f'};--pc:${t.card2 || '#2a2c2f'};--pa:${ACCENTI[p.imp.accento].hex}"><b style="font-family:${CARATTERI[p.imp.carattere].tit}, sans-serif">${p.nome}</b><small>${p.serie}</small></button>`; }).join('')}</div>
-  </section>
-  <section class="impsez brk"><h2>Tema</h2>
-    ${opz('tema', I.tema, TEMI, (id, t) => `<span class="tema-sw" style="--b:${t.v.bg || '#121213'};--c:${t.v.card || '#1f1f21'};--l:${t.v.line2 || '#48484c'}"><i></i><i></i><i></i></span><b>${t.nome}</b><small>${t.desc}</small>`)}
-  </section>
-  <section class="impsez brk"><h2>Colore principale</h2><p class="muted small">Pulsanti, evidenze e barre di avanzamento.</p>
-    ${opz('accento', I.accento, ACCENTI, (id, a) => `<span class="acc-sw" style="--a:${a.mio ? I.accentoMio : a.hex}"></span><b>${a.nome}</b>`)}
-    <div class="row colrow"><label class="colpick">Scegli tu qualsiasi colore <input type="color" value="${I.accentoMio}" data-impcol="accentoMio" aria-label="Il tuo colore principale"></label></div>
-  </section>
-  <section class="impsez brk"><h2>Stile di scrittura</h2>
-    ${opz('carattere', I.carattere, CARATTERI, (id, c) => `<span class="font-es" style="font-family:${c.tit}, sans-serif">Barbatos</span><span class="font-cp" style="font-family:${c.font}, sans-serif">${c.nome} · ${c.desc}</span>`)}
-    <h3>Grandezza del testo</h3>${opz('testo', I.testo, TESTI, (id, t) => `<b style="font-size:${13 * t.z}px">Aa</b><small>${t.nome}</small>`)}
-  </section>
-`, avvio: () => `
-  <section class="impsez brk"><h2>Avvio dell'app</h2>${opz('avvio', I.avvio, AVVII, (id, a) => `<b>${a.nome}</b><small>${a.desc}</small>`)}
-    <p class="muted small">Telefoni e browser non lasciano partire suoni finché non tocchi lo schermo: per sentire il reattore all'avvio scegli "Tocca per accendere".</p></section>
-  <section class="impsez brk"><h2>Animazioni</h2>${opz('animazioni', I.animazioni, ANIMAZIONI, (id, a) => `<b>${a.nome}</b><small>${a.desc}</small>`)}</section>
-`, suoni: () => `
-  <section class="impsez brk" id="imp-suoni"><h2>Suoni</h2>
-    <div class="swis">${interruttore('suoni', I.suoni, 'Suoni', 'Tutti originali, creati dall\'app')}</div>
-    <label class="vol ${I.suoni ? '' : 'off'}">${icoSez('suono', 20)}<input type="range" min="0" max="1.5" step="0.05" value="${I.volume}" data-volume aria-label="Volume"><span>${Math.round(I.volume * 100)}%</span></label>
-    <h3>Set di suoni</h3>${opz('set', I.set, SET_SUONI, (id, s) => `<b>${s.nome}</b><small>${s.desc}</small>`)}
-    <div class="row">${[['tap', 'Tocco'], ['apri', 'Apertura'], ['conferma', 'Step fatto'], ['fase', 'Fase completata'], ['avvio', 'Avvio']].map(([id, n]) => `<button class="btn small" data-prova="${id}">▶ ${n}</button>`).join('')}</div>
-    <h3>Quando suonare</h3><div class="swis">${Object.entries(EVENTO_TXT()).map(([id, t]) => interruttore('eventi.' + id, I.eventi[id], t)).join('')}</div>
-  </section>
-`, account: () => `
-  <section class="impsez brk"><h2>Pulsante Account</h2>
-    <div class="accrow"><span class="acc-pv">${I.account ? `<img src="${esc(I.account)}" alt="">` : icoSez('account', 26)}</span>
-      <div><p class="muted small">Metti un'immagine tua al posto dell'omino in alto a destra, ad esempio lo stemma che preferisci. Va bene un PNG con lo sfondo trasparente.</p>
-      <div class="row"><label class="btn small">🖼 ${I.account ? 'Cambia immagine' : 'Carica immagine'}<input type="file" accept="image/*" hidden data-accimg></label>${I.account ? '<button class="btn small" data-accvia>Togli</button>' : ''}</div></div></div>
-  </section>
-  <section class="impsez brk"><h2>Account e app</h2><div class="row"><button class="btn small" data-account>Sincronizzazione, installazione e novità</button>
-    <button class="btn small" data-impreset>Torna alle impostazioni di base</button></div>
-    ${I.segreti.length ? `<p class="muted small">🔓 Segreti trovati: ${I.segreti.length}</p>` : ''}</section>` }[sez]();
-  return `<a class="indietro" href="#/impostazioni">‹ Impostazioni</a>${titolo('SYS·09 / IMPOSTAZIONI', z.nome.toUpperCase(), '', '')}${corpo}`;
+    <p class="imp-nota">Un tocco cambia tema, colori, scrittura, sfondo e suoni. Poi puoi ritoccare tutto qui sotto.</p></section>
+  <section class="imp-gruppo"><h2 class="imp-gt">Tema</h2>${opz('tema', I.tema, TEMI, (id, t) => `<span class="tema-sw" style="--b:${t.v.bg || '#121213'};--c:${t.v.card || '#1f1f21'};--l:${t.v.line2 || '#48484c'}"><i></i><i></i><i></i></span><b>${t.nome}</b>`)}</section>
+  <section class="imp-gruppo"><h2 class="imp-gt">Colore principale</h2>
+    <div class="accenti">${Object.entries(ACCENTI).filter(([id, a]) => !a.mio && (!a.segreto || I.segreti.includes(id) || I.accento === id)).map(([id, a]) => `<button class="acc-b ${I.accento === id ? 'on' : ''}" data-imp="accento" data-v="${id}" aria-label="${a.nome}" title="${a.nome}" style="--a:${a.mio ? I.accentoMio : a.hex}"></button>`).join('')}
+      <label class="acc-b acc-mio ${I.accento === 'mio' ? 'on' : ''}" title="Scegli tu" style="--a:${I.accentoMio}"><input type="color" value="${I.accentoMio}" data-impcol="accentoMio" aria-label="Il tuo colore"></label></div>
+    <p class="imp-nota">${esc(ACCENTI[I.accento]?.nome || '')}</p></section>
+  <section class="imp-gruppo"><h2 class="imp-gt">Scrittura</h2>
+    ${opz('carattere', I.carattere, CARATTERI, (id, c) => `<span class="font-es" style="font-family:${c.tit}, sans-serif">Barbatos</span><span class="font-cp" style="font-family:${c.font}, sans-serif">${c.nome}</span>`)}</section>
+  <section class="imp-gruppo"><h2 class="imp-gt">Grandezza del testo</h2>${opz('testo', I.testo, TESTI, (id, t) => `<b style="font-size:${13 * t.z}px">Aa</b><small>${t.nome}</small>`)}</section>`,
+  avvio: () => `${gruppo('Avvio dell\'app', scelta('avvio', I.avvio, AVVII), 'Il telefono non fa partire suoni prima di un tocco: per sentire il reattore scegli "Tocca per accendere".')}${gruppo('Animazioni', scelta('animazioni', I.animazioni, ANIMAZIONI))}`,
+  suoni: () => `${gruppo('', interruttore('suoni', I.suoni, 'Suoni', 'Tutti originali') + `<label class="vol imp-vol ${I.suoni ? '' : 'off'}">${icoSez('suono', 20)}<input type="range" min="0" max="1.5" step="0.05" value="${I.volume}" data-volume aria-label="Volume"><span>${Math.round(I.volume * 100)}%</span></label>`)}
+  ${gruppo('Set di suoni', scelta('set', I.set, SET_SUONI))}
+  <div class="row prove">${[['tap', 'Tocco'], ['apri', 'Apertura'], ['conferma', 'Step fatto'], ['fase', 'Fase'], ['avvio', 'Avvio']].map(([id, n]) => `<button class="btn small" data-prova="${id}">▶ ${n}</button>`).join('')}</div>
+  ${gruppo('Quando suonare', Object.entries(EVENTO_TXT()).map(([id, t]) => interruttore('eventi.' + id, I.eventi[id], t)).join(''))}`,
+  account: () => `${gruppo('Pulsante in alto', `<div class="imp-riga"><span class="acc-pv">${I.account ? `<img src="${esc(I.account)}" alt="">` : icoSez('account', 26)}</span><span class="ir-t"><b>Immagine dell'account</b><small>Uno stemma o un'immagine tua (PNG trasparente)</small></span>
+      <span class="row"><label class="btn small">${I.account ? 'Cambia' : 'Carica'}<input type="file" accept="image/*" hidden data-accimg></label>${I.account ? '<button class="btn small" data-accvia>Togli</button>' : ''}</span></div>`)}
+  ${gruppo('App', `<button class="imp-riga" data-account><span class="ir-t"><b>Sincronizzazione, installazione e novità</b></span><span class="ir-go">›</span></button><button class="imp-riga" data-impreset><span class="ir-t"><b>Torna alle impostazioni di base</b><small>Galleria e immagine dell'account restano</small></span><span class="ir-go">›</span></button>`, I.segreti.length ? `🔓 Segreti trovati: ${I.segreti.length}` : '')}` }[sez]();
+  const su = z.padre ? `#/impostazioni/${z.padre}` : '#/impostazioni', suNome = z.padre ? SEZ_IMP[z.padre].nome : 'Impostazioni';
+  return `<div class="imp-pag ${sez === 'galleria' ? 'larga' : ''}"><a class="indietro" href="${su}">‹ ${suNome}</a>${titolo('SYS·09 / ' + suNome.toUpperCase(), z.nome.toUpperCase(), '', '')}${corpo}</div>`;
 }
 const EVENTO_TXT = () => EVENTI_SUONO;
 const COLORI_DIS = ['#f4f4f2', '#e6dc2a', '#ffb02e', '#ff6464', '#ff3355', '#ff5c8a', '#b99dff', '#7aa7ff', '#4fd8ff', '#4dffc3', '#39ff88', '#8fcf6a'];
@@ -1463,12 +1450,12 @@ async function immaginiCartella(h) {
   return out;
 }
 function cartellaHtml() {
-  const testo = 'ogni immagine nuova che ci metti diventa da sola un disegno della galleria, a un colore e a colori, e ogni pacchetto .zip di disegni pronti viene importato da solo. Lo vedi anche sul telefono.';
+  const testo = 'le immagini nuove diventano disegni da sole, i pacchetti .zip vengono importati.';
   if (!PUO_CARTELLA) return `<div class="cartella"><b>📁 Cartella collegata</b><p class="muted small">Dall'app sul PC (con Chrome o Edge) puoi collegare una cartella: ${testo}</p></div>`;
   const h = CARTELLA.handle;
   return `<div class="cartella" id="cartella"><b>📁 Cartella collegata</b>${h ? `<p class="small">Collegata a <b>${esc(h.name)}</b>: ${testo} Controllo quando apri l'app, oppure premi "Controlla ora".${CARTELLA.stato ? `<br><span class="muted">${esc(CARTELLA.stato)}</span>` : ''}</p>
     <div class="row"><button class="btn small pri" data-cartcontrolla>Controlla ora</button><button class="btn small" data-cartcollega>Cambia cartella</button><button class="btn small" data-cartvia>Scollega</button></div>`
-    : `<p class="muted small">Scegli una cartella del PC (consigliata: Desktop › GUNPLA › DISEGNI HOME): ${testo}</p><div class="row"><button class="btn small pri" data-cartcollega>Collega una cartella</button></div>`}</div>`;
+    : `<p class="muted small">Consigliata: Desktop › GUNPLA › DISEGNI HOME. ${testo[0].toUpperCase() + testo.slice(1)}</p><div class="row"><button class="btn small pri" data-cartcollega>Collega una cartella</button></div>`}</div>`;
 }
 const aggiornaCartellaUI = () => { const c = $('#cartella'); if (c) c.outerHTML = cartellaHtml(); };
 async function cartellaAvvio() {
@@ -1546,7 +1533,7 @@ async function cartellaControlla({ chiedi = false, zitto = false } = {}) {
 const PIN = { lavoro: false, stato: '' }, PIN_ORA = 'atelier-pin-ultimo';
 function pinterestHtml() {
   const u = imp().home.pinterest;
-  return `<div class="cartella" id="pinbox"><b>📌 Bacheca Pinterest</b><p class="small ${u ? '' : 'muted'}">Salva i pin che ti piacciono su una tua bacheca <b>pubblica</b>: quando apri l'app (telefono o PC) li trasformo da soli in disegni, a un colore e a colori.${PIN.stato ? `<br><span class="muted">${esc(PIN.stato)}</span>` : ''}</p>
+  return `<div class="cartella" id="pinbox"><b>📌 Bacheca Pinterest</b><p class="small ${u ? '' : 'muted'}">I pin che salvi sulla tua bacheca pubblica diventano disegni da soli.${PIN.stato ? `<br><span class="muted">${esc(PIN.stato)}</span>` : ''}</p>
     <div class="row pinrow"><input id="pinurl" value="${esc(u)}" placeholder="Link della bacheca, es. https://pin.it/…" inputmode="url" autocomplete="off" aria-label="Link della bacheca Pinterest"><button class="btn small pri" data-pinsalva>${u ? 'Aggiorna' : 'Collega'}</button>${u ? `<button class="btn small" data-pinora>Controlla ora</button>${imp().home.galleria.some(g => g.fonte === 'pinterest') ? '<button class="btn small" data-pinrifai>Rifai con le linee nuove</button>' : ''}<button class="btn small" data-pinvia>Scollega</button>` : ''}</div></div>`;
 }
 const aggiornaPinUI = () => { const c = $('#pinbox'); if (c) c.outerHTML = pinterestHtml(); };
