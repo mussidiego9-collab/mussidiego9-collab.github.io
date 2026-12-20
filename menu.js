@@ -42,10 +42,14 @@ export function aggiornaMenu() {
   document.querySelectorAll('#menu [data-sez]').forEach(a => a.classList.toggle('on', a.dataset.sez === id));
 }
 
-export function apriMenu(apri) {
+// Il menu aperto ha un suo passo nella cronologia: il tasto indietro del telefono lo chiude invece di cambiare pagina.
+// senzaIndietro: chiudo e basta (sto già andando altrove, o il passo è già stato tolto dall'indietro)
+export function apriMenu(apri, senzaIndietro) {
   const m = $('#menu'), b = $('[data-menu]'); if (!m) return;
   const ora = apri ?? m.hidden;
   if (m.hidden === ora) suona(ora ? 'apri' : 'chiudi');
+  if (ora && m.hidden && !history.state?.menu) history.pushState({ menu: 1 }, '', location.href);
+  if (!ora && !m.hidden && !senzaIndietro && history.state?.menu) history.back();
   m.hidden = !ora; b?.setAttribute('aria-expanded', String(ora));
   document.documentElement.classList.toggle('menu-aperto', ora);
   if (ora) m.querySelector('[data-sez].on')?.focus({ preventScroll: true });
@@ -53,8 +57,20 @@ export function apriMenu(apri) {
 
 document.addEventListener('click', e => {
   if (e.target.closest('[data-menu]')) { e.preventDefault(); return apriMenu(); }
-  if (e.target.closest('[data-chiudimenu]') || e.target.closest('#menu [data-sez]')) apriMenu(false);
+  const voce = e.target.closest('#menu [data-sez]');
+  if (voce) {
+    const dove = new URL(voce.getAttribute('href'), location.href);
+    if (dove.href === location.href) { e.preventDefault(); return apriMenu(false); }
+    if (dove.pathname === location.pathname && history.state?.menu) {   // stessa app: prendo il posto del passo del menu, niente passi doppi
+      e.preventDefault(); apriMenu(false, true); history.replaceState(null, '', dove.href); window.dispatchEvent(new HashChangeEvent('hashchange')); return;
+    }
+    if (history.state?.menu) { e.preventDefault(); apriMenu(false, true); location.replace(dove.href); return; }   // altra pagina (es. fatture): prende il posto del menu
+    return apriMenu(false, true);
+  }
+  if (e.target.closest('[data-account]')) return apriMenu(false, true);   // la scheda Account prende il posto del menu
+  if (e.target.closest('[data-chiudimenu]')) apriMenu(false);
 });
 document.addEventListener('keydown', e => { if (e.key === 'Escape') apriMenu(false); });
-window.addEventListener('hashchange', () => { apriMenu(false); aggiornaMenu(); });
+window.addEventListener('popstate', () => { if (!history.state?.menu && !$('#menu')?.hidden) apriMenu(false, true); });
+window.addEventListener('hashchange', () => { apriMenu(false, true); aggiornaMenu(); });
 aggiornaMenu();

@@ -16,8 +16,11 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 const eur = n => (+n || 0).toLocaleString('it-IT', { style: 'currency', currency: 'EUR' });
 const money = (n, v) => v === 'EUR' ? eur(n) : `${(+n).toLocaleString('it-IT')} ${v === 'JPY' ? '¥' : esc(v)}`;
 const dataIt = d => d ? new Date(d + 'T12:00').toLocaleDateString('it-IT', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
-const APP_VER = '0.14.5';
+const APP_VER = '0.14.6';
 const NOVITA = [
+  'Pulsanti sistemati: nella scheda del kit, in Spese, Consigliati e Colori un riquadro invisibile li copriva e non rispondevano.',
+  'Tasto indietro del telefono: chiude la scheda, il menu o lo studio aperti invece di cambiare pagina, e non serve più premerlo due volte.',
+  'Scorrimento: con una scheda aperta scorre solo la scheda; l\'ultimo pulsante di ogni pagina non finisce più sotto ai tasti tondi.',
   'Disegni dalle immagini: niente più righe dritte inutili lungo i bordi (cornici e riquadri delle schede).',
   'Studio Home sul PC: ora si apre al centro e occupa tutto lo schermo, con la Home simulata grande a sinistra e le regolazioni a destra. Un solo scorrimento, niente più blocchi su e giù.',
   'Nello studio, quando cambi disegno, ci sono di nuovo tutti i filtri: Da Pinterest, A colori, Scribble, Gundam e Serie.',
@@ -255,7 +258,7 @@ function openKit(id) {
       <label>Tipo<select name="tipo"><option value="kit" ${k.tipo !== 'figure' ? 'selected' : ''}>Kit da montare</option><option value="figure" ${k.tipo === 'figure' ? 'selected' : ''}>Action figure già finita</option></select></label>
       <label class="w">Note<textarea name="note">${esc(k.note)}</textarea></label>
       <div class="row w"><button class="btn pri">Salva scheda</button><span style="flex:1"></span><button type="button" class="btn small danger" data-delkit>Elimina</button></div>
-    </form>`);
+    </form>`, /^#\/hangar/.test(location.hash) ? `#/hangar/${encodeURIComponent(k.id)}` : null);
   const d = $('#drawer');
   $$('[data-stato]', d).forEach(b => b.onclick = async () => {
     await api('kit/' + k.id, { method: 'PATCH', body: { stato: b.dataset.stato } }); await reload(); render(false); openKit(k.id); toast('Stato aggiornato');
@@ -963,9 +966,9 @@ const SEZ_IMP = {
   automatici: { nome: 'Disegni automatici', padre: 'home', desc: () => [imp().home.pinterest ? 'Pinterest collegata' : '', CARTELLA.handle ? 'cartella collegata' : ''].filter(Boolean).join(' · ') || 'Pinterest e cartella del PC' },
 };
 const miniLook = L => {
-  if (!L?.g) return '<span class="mini vuoto">—</span>';
+  if (!L?.g) return '<span class="mlook vuoto">—</span>';
   const g = L.g, tinta = !g.colori && !g.svg && L.stile !== 'linee';
-  return `<span class="mini" style="--hc:${L.colore || 'var(--accent)'}">${L.fondale !== 'nessuno' ? `<span class="fondale fd-${L.fondale}" style="--fi:${L.intensita}"></span>` : ''}${g.svg ? `<span class="mini-svg">${MECHA_SVG}</span>` : tinta ? `<span class="mini-tinta" style="--hero:url('${esc(g.url)}')"></span>` : `<img src="${esc(g.url)}" alt="" loading="lazy">`}</span>`;
+  return `<span class="mlook" style="--hc:${L.colore || 'var(--accent)'}">${L.fondale !== 'nessuno' ? `<span class="fondale fd-${L.fondale}" style="--fi:${L.intensita}"></span>` : ''}${g.svg ? `<span class="mini-svg">${MECHA_SVG}</span>` : tinta ? `<span class="mini-tinta" style="--hero:url('${esc(g.url)}')"></span>` : `<img src="${esc(g.url)}" alt="" loading="lazy">`}</span>`;
 };
 const riga = (href, ico, nome, valore, extra = '') => `<a class="imp-riga" href="${href}">${ico ? `<span class="ir-ico">${ico}</span>` : ''}<span class="ir-t"><b>${nome}</b>${valore ? `<small>${esc(valore)}</small>` : ''}</span>${extra}<span class="ir-go" aria-hidden="true">›</span></a>`;
 const gruppo = (titolo, corpo, nota = '') => `<section class="imp-gruppo">${titolo ? `<h2 class="imp-gt">${titolo}</h2>` : ''}<div class="imp-box">${corpo}</div>${nota ? `<p class="imp-nota">${nota}</p>` : ''}</section>`;
@@ -981,8 +984,8 @@ function viewImpostazioni() {
     ${gruppo('', ['home', 'aspetto', 'suoni', 'avvio', 'account'].map(id => riga('#/impostazioni/' + id, icoSez(SEZ_IMP[id].ico, 20), SEZ_IMP[id].nome, SEZ_IMP[id].desc())).join(''))}</div>`;
   const z = SEZ_IMP[sez], corpo = { home: () => `${anteprima('')}
   <section class="imp-gruppo"><div class="imp-gt-r"><h2 class="imp-gt">I miei preset</h2>${H.preset.length ? `<button class="swi mini-sw ${H.rotazione === 'preset' ? 'on' : ''}" role="switch" aria-checked="${H.rotazione === 'preset'}" data-protaz><span class="swi-t"><b>Rotazione</b></span><i></i></button>` : ''}</div>
-    <div class="presets">${H.preset.map(p => { const Lp = lookDaPreset(p), giro = H.presetGiro.includes(p.id); return `<div class="pcard ${giro ? 'giro' : ''} ${L.preset === p.id ? 'ora' : ''}"><button class="pc-apri" data-papri="${esc(p.id)}"><span class="pc-pv">${Lp ? miniLook(Lp) : '<span class="mini vuoto">Disegno tolto</span>'}</span><b>${esc(p.nome)}</b></button><button class="pc-giro ${giro ? 'on' : ''}" data-pgiro="${esc(p.id)}" aria-pressed="${giro}" title="${giro ? 'In rotazione: tocca per togliere' : 'Metti in rotazione'}">${giro ? '🔀 Sì' : '🔀 No'}</button></div>`; }).join('')}
-      <button class="pcard pnuovo" data-pnuovo><span class="pc-pv"><span class="mini vuoto">＋</span></span><b>Nuovo preset</b></button></div>
+    <div class="presets">${H.preset.map(p => { const Lp = lookDaPreset(p), giro = H.presetGiro.includes(p.id); return `<div class="pcard ${giro ? 'giro' : ''} ${L.preset === p.id ? 'ora' : ''}"><button class="pc-apri" data-papri="${esc(p.id)}"><span class="pc-pv">${Lp ? miniLook(Lp) : '<span class="mlook vuoto">Disegno tolto</span>'}</span><b>${esc(p.nome)}</b></button><button class="pc-giro ${giro ? 'on' : ''}" data-pgiro="${esc(p.id)}" aria-pressed="${giro}" title="${giro ? 'In rotazione: tocca per togliere' : 'Metti in rotazione'}">${giro ? '🔀 Sì' : '🔀 No'}</button></div>`; }).join('')}
+      <button class="pcard pnuovo" data-pnuovo><span class="pc-pv"><span class="mlook vuoto">＋</span></span><b>Nuovo preset</b></button></div>
     <p class="imp-nota">${H.preset.length ? `${H.presetGiro.length || H.preset.length} di 10 in rotazione: a ogni apertura uno a caso.` : 'Crea un look nello studio e salvalo: potrai alternarne fino a 10.'}</p></section>
   ${gruppo('Disegni', riga('#/impostazioni/galleria', icoSez('magazzino', 20), 'Galleria', SEZ_IMP.galleria.desc()) + riga('#/impostazioni/automatici', '📌', 'Disegni automatici', SEZ_IMP.automatici.desc()))}
   ${gruppo('All\'apertura mostra', scelta('home.rotazione', H.rotazione, ROTAZIONI))}
@@ -1224,7 +1227,7 @@ function studioClick(t) {
     const H = imp().home, cambia = H.rotazione !== 'fisso';
     salvaImp({ home: { disegno: S.disegno, stile: S.stile, colore: S.colore, fondale: S.fondale, intensita: S.intensita, ...(cambia ? { rotazione: 'fisso' } : {}), galleria: H.galleria.map(g => g.id === S.disegno ? { ...g, ...JSON.parse(JSON.stringify(S.dis)) } : g) } });
     try { sessionStorage.removeItem('hero-apertura'); sessionStorage.removeItem('preset-apertura'); } catch {}
-    suona('conferma'); closeDrawer(); STUDIO = null; location.hash = '#/home';
+    suona('conferma'); STUDIO = null; vai('#/home');
     toast(cambia ? 'Applicato alla Home · la rotazione è in pausa (la riaccendi in Impostazioni › Home e sfondo)' : 'Applicato alla Home', cambia); return true;
   }
   if ('stsalva' in t.dataset || 'stnuovo' in t.dataset) {
@@ -1820,8 +1823,8 @@ function openDesiderio(id) {
     e.preventDefault(); const b = Object.fromEntries(new FormData(e.target));
     try {
       const r = id ? await api('desideri/' + id, { method: 'PATCH', body: b }) : await api('desideri', { method: 'POST', body: b });
-      DES_TAB = r.tipo; DES_APERTO = r.id; await reload(); closeDrawer();
-      if (!location.hash.startsWith('#/desideri')) location.hash = '#/desideri'; else render(false);
+      DES_TAB = r.tipo; DES_APERTO = r.id; await reload();
+      if (!location.hash.startsWith('#/desideri')) vai('#/desideri'); else { closeDrawer(); render(false); }
       toast(id ? 'Salvato' : 'Aggiunto: ora cercalo nei negozi');
     } catch (err) { toast(err.message); }
   };
@@ -1836,12 +1839,38 @@ const spedizioneNota = negozio => { for (const d of DB.desideri || []) for (cons
 // ---------- Navigazione e animazioni ----------
 // RESTA_QUI: ridisegno la scheda già aperta senza animazione e senza tornare in cima
 let RESTA_QUI = false;
-function openDrawer(html) {
+function openDrawer(html, url) {
   const d = $('#drawer'), sh = $('.sheet', d);
   if (RESTA_QUI && !d.hidden && sh) { RESTA_QUI = false; const y = sh.scrollTop; sh.innerHTML = html; delete sh.dataset.disegno; sh.scrollTop = y; return; }
-  RESTA_QUI = false; if (d.hidden) suona('apri'); d.classList.remove('d-studio'); d.innerHTML = `<div class="sheet">${html}</div>`; d.hidden = false;
+  RESTA_QUI = false;
+  if (d.hidden) { suona('apri'); segnaScheda(url); } else if (url && history.state?.sheet) history.replaceState({ sheet: 1 }, '', url);
+  d.classList.remove('d-studio'); d.innerHTML = `<div class="sheet">${html}</div>`; d.hidden = false;
+  document.documentElement.classList.add('drawer-aperto');
 }
-function closeDrawer() { if (!$('#drawer').hidden) suona('chiudi'); $('#drawer').hidden = true; if (/^#\/hangar\/./.test(location.hash)) history.replaceState(null, '', '#/hangar'); if (location.hash === '#/account') history.replaceState(null, '', '#/home'); }
+// Tasto indietro del telefono: ogni scheda aperta ha il suo passo nella cronologia, così "indietro" chiude la scheda
+// invece di uscire dalla pagina. SALTA_HASH evita di ridisegnare la pagina sotto quando si chiude solo la scheda.
+let SCHEDA_PRIMA = null, SALTA_HASH = null;
+function segnaScheda(url) {
+  if (/^#\/(account$|hangar\/.)/.test(location.hash) && !history.state?.sheet) return;   // aperta dall'indirizzo: il passo c'è già
+  if (history.state?.sheet) { if (url) history.replaceState({ sheet: 1 }, '', url); return; }
+  if (history.state?.menu) { SCHEDA_PRIMA = location.href; history.replaceState({ sheet: 1 }, '', url || location.href); return; }   // dal menu: prendo il suo posto
+  SCHEDA_PRIMA = location.href; history.pushState({ sheet: 1 }, '', url || location.href);
+}
+// chiude la scheda e va a un'altra pagina senza lasciare passi doppi nella cronologia
+function vai(hash) {
+  const d = $('#drawer'); if (!d.hidden) suona('chiudi'); d.hidden = true; d.classList.remove('d-studio'); document.documentElement.classList.remove('drawer-aperto');
+  if (history.state?.sheet) { history.replaceState(null, '', hash); dopoNavigazione(); } else if (location.hash !== hash) location.hash = hash; else dopoNavigazione();
+}
+function closeDrawer(daStoria) {
+  const d = $('#drawer'), aperta = !d.hidden;
+  if (aperta) suona('chiudi'); d.hidden = true; d.classList.remove('d-studio'); document.documentElement.classList.remove('drawer-aperto');
+  if (aperta && !daStoria && history.state?.sheet) { SALTA_HASH = SCHEDA_PRIMA && SCHEDA_PRIMA !== location.href ? SCHEDA_PRIMA : null; history.back(); return; }
+  if (/^#\/hangar\/./.test(location.hash)) history.replaceState(null, '', '#/hangar'); if (location.hash === '#/account') history.replaceState(null, '', '#/home');
+}
+window.addEventListener('popstate', () => {
+  // indietro con una scheda aperta: chiudo solo la scheda (la pagina sotto resta dov'era)
+  if (!$('#drawer').hidden && !history.state?.sheet) { if (SCHEDA_PRIMA === location.href) SALTA_HASH = location.href; closeDrawer(true); if (STUDIO) STUDIO = null; }
+});
 
 function countUp() {
   if (FERMO()) return;
@@ -1870,8 +1899,8 @@ function render(anim = true) {
   if (anim && !FERMO()) { void app.offsetWidth; countUp(); }
   $$('details.order').forEach(d => { if (openOrders.includes(d.dataset.oid)) d.open = true; });
   aggiornaMenu();
-  if (v === 'hangar' && parts[1] && $('#drawer').hidden) openKit(decodeURIComponent(parts[1]));
-  if (v === 'account' && $('#drawer').hidden) openTelefono();
+  if (v === 'hangar' && parts[1] && $('#drawer').hidden && !history.state?.sheet) openKit(decodeURIComponent(parts[1]));
+  if (v === 'account' && $('#drawer').hidden && !history.state?.sheet) openTelefono();
   // "Riprendi da qui" e "Vai allo step": apro la fase giusta e porto lo step al centro
   if (v === 'guida' && parts[2] === 'step' && parts[3]) {
     const b = $(`[data-passo="${CSS.escape(decodeURIComponent(parts[3]))}"]`);
@@ -1902,6 +1931,9 @@ document.addEventListener('click', e => {
 }, true);
 document.addEventListener('click', async e => {
   if (e.target.id === 'drawer') return closeDrawer();
+  // un link dentro una scheda (es. "Apri la guida"): la scheda lascia il posto alla pagina nuova, così "indietro" torna alla pagina di prima
+  const lk = e.target.closest('#drawer a[href^="#/"]');
+  if (lk && !e.defaultPrevented && !lk.target) { e.preventDefault(); return vai(lk.getAttribute('href')); }
   const t = e.target.closest('[data-studio],[data-studis],[data-papri],[data-pnuovo],[data-pgiro],[data-protaz],[data-so],[data-ssw],[data-shcol],[data-sacol],[data-stmodo],[data-stplay],[data-stcambia],[data-stdis],[data-stapplica],[data-stsalva],[data-stnuovo],[data-stpdel],[data-pinsalva],[data-pinora],[data-pinrifai],[data-pinvia],[data-preset],[data-galfil],[data-hcol],[data-cartcollega],[data-cartcontrolla],[data-cartrifai],[data-cartvia],[data-galmod],[data-galplay],[data-galopz],[data-galsw],[data-galcol],[data-galdel],[data-accvia],[data-salta],[data-noevid],[data-imp],[data-impsw],[data-prova],[data-impreset],[data-consdes],[data-consst],[data-chatcat],[data-cpk],[data-cpksalva],[data-cpkauto],[data-hkf],[data-hkapri],[data-hkreset],[data-scegliev],[data-evidenza],[data-chiedikit],[data-chiedi],[data-destab],[data-desapri],[data-desnuovo],[data-desmod],[data-desdel],[data-desaggiorna],[data-offdel],[data-cercafoto],[data-inquadra],[data-account],[data-fab],[data-syncora],[data-qta],[data-editprod],[data-addlista],[data-installa],[data-esci],[data-esporta],[data-spesakit],[data-comprato],[data-ricomprato],[data-delvoce],[data-telefono],[data-addprod],[data-kit],[data-add],[data-close],[data-liv],[data-consegnato],[data-inarrivo],[data-tab],[data-metodo],[data-passo],[data-stop]');
   if (!t) return;
   if ('stop' in t.dataset) return; // link dentro una card
@@ -2059,7 +2091,7 @@ document.addEventListener('click', async e => {
     if (t.dataset.qta) { const p = DB.prodotti.find(x => x.id === t.dataset.p); const q = Math.max(0, (+p.qta_totale || 0) + +t.dataset.qta);
       await api('prodotti/' + p.id, { method: 'PATCH', body: { qta_totale: q } }); await reload(); aggiornaMateriali(); return; }
     if (t.dataset.editprod) return openModProdotto(t.dataset.editprod);
-    if ('addlista' in t.dataset) { closeDrawer(); location.hash = '#/spesa'; setTimeout(() => { const i = $('#nuovavoce input'); i?.scrollIntoView({ block: 'center' }); i?.focus(); }, 300); return; }
+    if ('addlista' in t.dataset) { vai('#/spesa'); setTimeout(() => { const i = $('#nuovavoce input'); i?.scrollIntoView({ block: 'center' }); i?.focus(); }, 300); return; }
     if ('installa' in t.dataset) { e.preventDefault(); installa?.prompt(); }
     else if ('esci' in t.dataset) { if (confirm('Uscire dall\'account su questo dispositivo?')) await esci(); }
     else if ('esporta' in t.dataset) { e.preventDefault(); const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(new Blob([JSON.stringify(DB, null, 2)], { type: 'application/json' })), download: 'atelier.json' }); a.click(); }
@@ -2146,7 +2178,11 @@ document.addEventListener('change', async e => {
 function aggiornaMateriali() { const l = $('#matlista'); if (l) l.innerHTML = listaMateriali(); else render(false); }
 document.addEventListener('input', e => { if (studioInput(e.target, false)) return; if (e.target.dataset.galf) return campoDisegno(e.target, false); if (e.target.dataset.impcol) { const v = e.target.value, I = imp(); applicaImp(e.target.dataset.impcol === 'accentoMio' ? { ...I, accento: 'mio', accentoMio: v } : { ...I, home: { ...I.home, colore: v } }); return; } if ('fondint' in e.target.dataset) { const sp = e.target.nextElementSibling; if (sp) sp.textContent = Math.round(e.target.value * 100) + '%'; return; } if ('volume' in e.target.dataset) { const sp = e.target.nextElementSibling; if (sp) sp.textContent = Math.round(e.target.value * 100) + '%'; return; } if (e.target.id === 'cercakit') { HK.q = e.target.value; aggiornaGriglia(); return; } if (e.target.id === 'cercamat') { CERCA_MAT = e.target.value; $('#matlista').innerHTML = listaMateriali(); } });
 document.addEventListener('keydown', e => { if (e.key === 'Escape') closeDrawer(); });
-window.addEventListener('hashchange', () => { $('#drawer').hidden = true; if (!location.hash.startsWith('#/guida/')) TAB = 'metodo'; render(); scrollTo(0, 0); });
+function dopoNavigazione() { $('#drawer').hidden = true; document.documentElement.classList.remove('drawer-aperto'); if (!location.hash.startsWith('#/guida/')) TAB = 'metodo'; render(); scrollTo(0, 0); }
+window.addEventListener('hashchange', () => {
+  if (SALTA_HASH && SALTA_HASH === location.href) { SALTA_HASH = null; aggiornaMenu(); return; }   // ho solo chiuso una scheda
+  SALTA_HASH = null; dopoNavigazione();
+});
 
 // Indicatore in alto: online / offline / modifiche da sincronizzare
 function aggiornaSync(st) {
@@ -2173,7 +2209,7 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden) { nascostaDa = Date.now(); return; }
   if (CARTELLA.handle) cartellaControlla({ zitto: true });
   pinterestControlla();
-  if (nascostaDa && Date.now() - nascostaDa > 10 * 60e3 && !/^#\/home/.test(location.hash)) { $('#drawer').hidden = true; location.hash = '#/home'; }
+  if (nascostaDa && Date.now() - nascostaDa > 10 * 60e3 && !/^#\/home/.test(location.hash)) vai('#/home');
 });
 let installa = null;
 window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installa = e; });
