@@ -83,7 +83,10 @@ const COLORI_NOME = [
 const coloreDi = t => (COLORI_NOME.find(([re]) => re.test(t)) || [0, "#8C8F94"])[1];
 // Quale icona per un prodotto del magazzino: tipo, colore e codice corto
 export function iconaProdotto(p) {
-  const t = `${p.nome || ""} ${p.codice || ""} ${p.note || ""}`.toLowerCase(), c = p.categoria || "";
+  const t = `${p.nome || ""} ${p.codice || ""} ${p.note || ""}`.toLowerCase();
+  // categoria sbagliata o generica (es. "Consumabili" su una riga scritta a mano): se il nome dice che è un pennarello, lo tratto come tale
+  let c = p.categoria || "";
+  if (c !== "Panel liner" && c !== "Marker" && /gundam marker|\bmarker\b|\bgms?-?\d{2,3}\b|panel ?line (accent|colou?r|black|gr[ae]y|brown|nero|grigio|marrone)/.test(t) && !/pen\b.*scriber|scriber/.test(t)) c = /accent|colou?r|tamiya/.test(t) ? "Panel liner" : "Marker";
   let k = "valigetta", col = null, codice = "";
   const corto = () => String(p.codice || "").replace(/^(gunz|tami|tam|reve|mato)(?=[a-z]*\d)/i, "").replace(/^GMS-(\d+)-.*/i, "GMS$1").replace(/^GM-(\d+)/i, "GM$1").slice(0, 7);
   if (c === "Panel liner" || c === "Marker") {

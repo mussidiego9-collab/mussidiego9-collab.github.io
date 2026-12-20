@@ -1,7 +1,7 @@
 // Barbatos Atelier — pagina Fatture: cartella → lettura → conferma → salvataggio.
 import '../cloud.js';            // versione online (telefono): login e dati nel cloud; sul PC non fa nulla
 import { estraiDocumento } from './estrai.mjs';
-import { leggiFattura, applicaCambio, categoria, marca } from './parser.mjs';
+import { leggiFattura, applicaCambio, categoria, marca, classifica, datiKit } from './parser.mjs';
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -223,12 +223,21 @@ function disegnaRevisione(f, o) {
     if (k === 'qta' || k === 'prezzo_unit') { r.totale = r2((r.qta || 0) * (r.prezzo_unit || 0)); tr.querySelector('[data-k="totale"]').value = r.totale; }
     if (k === 'descrizione' && !r.marca_toccata) { const m = marca(`${r.codice || ''} ${r.descrizione}`); if (m) { r.marca = m; tr.querySelector('[data-k="marca"]').value = m; } }
     if (k === 'marca') r.marca_toccata = true;
+    // riga scritta a mano: capisco da solo se è un kit o un materiale (e di che tipo), finché non lo scegli tu
+    if (k === 'descrizione' && !r.tipo_toccato) {
+      const t = classifica(`${r.codice || ''} ${r.descrizione}`), sel = tr.querySelector('[data-k="tipo"]'), cs = tr.querySelector('[data-k="categoria"]');
+      r.tipo = t; if (sel) sel.value = t;
+      if (t === 'kit') { Object.assign(r, datiKit(r.descrizione)); r.categoria = null; } else r.categoria = categoria(r.descrizione) || 'Consumabili';
+      if (cs) { cs.disabled = t !== 'materiale'; cs.value = r.categoria || ''; }
+    }
+    if (k === 'categoria') r.categoria_toccata = true;
     tr.classList.remove('dubbio');
     conti();
   });
   tbody.addEventListener('change', e => {
     const tr = e.target.closest('tr'), r = o.righe[+tr.dataset.i];
     if (e.target.dataset.k === 'tipo') {
+      r.tipo_toccato = true; if (r.tipo === 'kit') Object.assign(r, datiKit(r.descrizione || ''));
       r.categoria = r.tipo === 'materiale' ? (r.categoria || categoria(r.descrizione)) : null;
       disegnaRighe(); conti();
     }
@@ -258,10 +267,26 @@ function disegnaRevisione(f, o) {
       <span>Articoli <b>${fmt(articoli, valuta)}</b></span>
       <span>+ extra <b>${fmt(calcolato - articoli, valuta)}</b></span>
       <span>= <b>${fmt(calcolato, valuta)}</b></span>
-      ${Math.abs(diff) <= toll ? '<span class="ok">✓ i conti tornano</span>' : `<span class="warn">⚠ differenza di ${fmt(diff, valuta)} col totale in fattura</span>`}
+      ${Math.abs(diff) <= toll ? '<span class="ok">✓ i conti tornano</span>' : senzaPrezzo().length && diff > 0
+        ? `<span class="warn">Mancano i prezzi di ${senzaPrezzo().length === 1 ? '1 articolo' : senzaPrezzo().length + ' articoli'} (${fmt(diff, valuta)})</span><button type="button" class="btn small pri" id="dividi">Dividi il totale</button>`
+        : `<span class="warn">⚠ differenza di ${fmt(diff, valuta)} col totale in fattura</span>`}
       ${valuta !== 'EUR' ? `<span>≈ <b>${inEuro ? fmt(inEuro) : '— scrivi il cambio'}</b>${pagato ? ' (pagato)' : ''}</span>` : ''}`;
     return { diff, toll, cambio, pagato };
   }
+  // Scontrino del negozio (o ricevuta del POS) senza prezzi per articolo: divido quello che manca tra le righe senza prezzo,
+  // pesando i kit più dei materiali (un HG costa molto più di un pennarello). Restano stime che puoi correggere.
+  function senzaPrezzo() { return o.righe.filter(r => !(+r.totale > 0)); }
+  const PESO_KIT = { HG: 6, HGUC: 6, HGIBO: 6, EG: 3, SD: 3, RG: 8, MG: 12, MGSD: 10, MGEX: 25, PG: 30, 'RE/100': 12 };
+  function dividiTotale() {
+    const vuote = senzaPrezzo(); if (!vuote.length) return 0;
+    const tot = +F('totale').value || 0, gia = o.righe.reduce((a, r) => a + (+r.totale || 0), 0);
+    const resto = r2(tot - gia - numero('spedizione') - numero('dazi_tasse') - numero('altri_costi') + numero('sconti')); if (!(resto > 0)) return 0;
+    const peso = r => (r.qta || 1) * (r.tipo === 'kit' ? (PESO_KIT[r.grado || datiKit(r.descrizione || '').grado] || 6) : 1);
+    const somma = vuote.reduce((a, r) => a + peso(r), 0); let usato = 0;
+    vuote.forEach((r, i) => { r.totale = i === vuote.length - 1 ? r2(resto - usato) : r2(resto * peso(r) / somma); usato = r2(usato + r.totale); r.prezzo_unit = r2(r.totale / (r.qta || 1)); });
+    disegnaRighe(); conti(); return vuote.length;
+  }
+  $('#conti').addEventListener('click', e => { if (e.target.id === 'dividi' && dividiTotale()) toast('Totale diviso tra gli articoli (stima): correggi i prezzi se li sai', 4000); });
   R.querySelector('.costi').addEventListener('input', conti);
   F('cambio').addEventListener('input', conti); F('pagato').addEventListener('input', conti);
   F('valuta').addEventListener('change', async () => {
@@ -281,6 +306,7 @@ function disegnaRevisione(f, o) {
   if ($('#gia')) $('#gia').onclick = async () => { await segna(f, 'gia_presente', o.gia_presente); toast('Segnata come già presente'); prossimo(); };
 
   $('#salva').onclick = async () => {
+    if (senzaPrezzo().length && conti().diff > conti().toll && dividiTotale()) toast('Ho diviso il totale tra gli articoli senza prezzo (stima)', 3500);
     const { diff, toll, cambio, pagato } = conti();
     const valuta = F('valuta').value;
     if (!F('negozio').value.trim()) return toast('Scrivi il nome del negozio', 3500);
@@ -294,7 +320,7 @@ function disegnaRevisione(f, o) {
       stato: F('stato').value, arrivo_previsto: F('stato').value === 'in_arrivo' ? (F('arrivo_previsto').value || null) : null,
       valuta, spedizione: numero('spedizione'), dazi_tasse: numero('dazi_tasse'), altri_costi: numero('altri_costi'), sconti: numero('sconti'),
       totale: F('totale').value === '' ? null : +F('totale').value, note: F('note').value.trim(),
-      righe: o.righe.map(({ da_controllare, marca_toccata, ...r }) => ({ ...r, categoria: r.tipo === 'materiale' ? (r.categoria || 'Consumabili') : null })),
+      righe: o.righe.map(({ da_controllare, marca_toccata, tipo_toccato, categoria_toccata, ...r }) => ({ ...r, categoria: r.tipo === 'materiale' ? (r.categoria || 'Consumabili') : null })),
     };
     if (fin.totale == null) fin.totale = r2(fin.righe.reduce((a, r) => a + (+r.totale || 0), 0) + fin.spedizione + fin.dazi_tasse + fin.altri_costi - fin.sconti);
     applicaCambio(fin, valuta === 'EUR' ? 1 : cambio, pagato);

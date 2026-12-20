@@ -412,8 +412,9 @@ function generico({ righe, testo }) {
 
 // Scala e grado di un kit dalla descrizione (es. "XunXin 1/100 MGEX Strike Freedom" → 1/100, MGEX).
 export function datiKit(d) {
-  const scala = (d.match(/\b1\/(144|100|72|60|48|35)\b/) || [])[0] || null;
-  const grado = (d.match(/\b(MGEX|MGSD|HGUC|HGIBO|HG|RG|MG|PG|EG|SD|RMD|FM|RE\/100)\b/) || [])[1] || null;
+  const grado = ((d.match(/\b(MGEX|MGSD|HGUC|HGIBO|HG|RG|MG|PG|EG|SD|RMD|FM|RE\/100)\b/i) || [])[1] || '').toUpperCase() || null;
+  // scala scritta, altrimenti quella standard del grado Bandai (HG/RG/EG 1/144, MG 1/100, PG 1/60)
+  const scala = (d.match(/\b1\/(144|100|72|60|48|35)\b/) || [])[0] || { HG: '1/144', HGUC: '1/144', HGIBO: '1/144', RG: '1/144', EG: '1/144', MG: '1/100', MGEX: '1/100', 'RE/100': '1/100', PG: '1/60' }[grado] || null;
   return { scala, grado };
 }
 
@@ -493,7 +494,7 @@ export function leggiFattura(doc, { nomeFile = '', oggi = new Date() } = {}) {
   // Controlli: ogni riga qta × prezzo = totale; somma righe + spedizione + dazi − sconti = totale.
   let punti = 1;
   if (!negozio) punti -= nomeNegozio ? 0.1 : 0.3;
-  if (!ordine.righe.length) { avvisi.push('Non ho trovato nessun articolo: aggiungili a mano.'); punti -= 0.5; }
+  if (!ordine.righe.length) { avvisi.push(ordine.totale ? `È uno scontrino senza l'elenco degli articoli. Aggiungi cosa hai comprato con "+ Aggiungi riga": basta il nome, kit e materiali li riconosco da solo. Se non sai i prezzi, al salvataggio divido il totale.` : 'Non ho trovato nessun articolo: aggiungili a mano.'); punti -= 0.5; }
   for (const r of ordine.righe) {
     if (r.prezzo_unit == null || r.totale == null) { r.da_controllare = true; punti -= 0.1; continue; }
     if (Math.abs(r.prezzo_unit * r.qta - r.totale) > 0.011 * Math.max(1, r.qta)) { r.da_controllare = true; punti -= 0.1; avvisi.push(`Riga "${r.descrizione}": quantità × prezzo non torna, controlla.`); }

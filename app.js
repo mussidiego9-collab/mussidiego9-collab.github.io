@@ -16,8 +16,10 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 const eur = n => (+n || 0).toLocaleString('it-IT', { style: 'currency', currency: 'EUR' });
 const money = (n, v) => v === 'EUR' ? eur(n) : `${(+n).toLocaleString('it-IT')} ${v === 'JPY' ? '¥' : esc(v)}`;
 const dataIt = d => d ? new Date(d + 'T12:00').toLocaleDateString('it-IT', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
-const APP_VER = '0.14.6';
+const APP_VER = '0.14.7';
 const NOVITA = [
+  'Scontrini del negozio: se c\'è solo il totale, scrivi cosa hai comprato e l\'app capisce da sola kit e materiali e divide il totale (stima che puoi correggere).',
+  'Pennarelli scritti a mano: prendono icona e colore anche se la categoria era generica.',
   'Pulsanti sistemati: nella scheda del kit, in Spese, Consigliati e Colori un riquadro invisibile li copriva e non rispondevano.',
   'Tasto indietro del telefono: chiude la scheda, il menu o lo studio aperti invece di cambiare pagina, e non serve più premerlo due volte.',
   'Scorrimento: con una scheda aperta scorre solo la scheda; l\'ultimo pulsante di ogni pagina non finisce più sotto ai tasti tondi.',
