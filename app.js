@@ -16,8 +16,9 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 const eur = n => (+n || 0).toLocaleString('it-IT', { style: 'currency', currency: 'EUR' });
 const money = (n, v) => v === 'EUR' ? eur(n) : `${(+n).toLocaleString('it-IT')} ${v === 'JPY' ? '¥' : esc(v)}`;
 const dataIt = d => d ? new Date(d + 'T12:00').toLocaleDateString('it-IT', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
-const APP_VER = '0.14.0';
+const APP_VER = '0.14.1';
 const NOVITA = [
+  'Linee più nette nei disegni che l\'app crea da sola (Pinterest, cartella, immagini che carichi): prima appiattisco le superfici, poi chiudo le linee aperte così ogni placca è chiusa, tolgo i pezzetti sparsi e marco di più la sagoma esterna. In Impostazioni › Home e sfondo › Bacheca Pinterest c\'è "Rifai con le linee nuove" per i pin già trasformati.',
   'Impostazioni in ordine: la prima pagina ha cinque sezioni (Home e sfondo, Aspetto, Suoni, Avvio e animazioni, Account) e tocchi quella che ti serve.',
   'Studio Home: tocchi un disegno e si apre una Home simulata, come sul telefono o sul PC, che cambia mentre scegli sfondo, colori, stile delle linee, entrata, effetto, aureola, grandezza e posizione. Poi "Applica alla Home".',
   'Preset: dallo studio salvi il look che hai creato con un nome. Ne metti fino a 10 in rotazione e a ogni apertura la Home ne mostra uno a caso (mai lo stesso due volte di fila).',
@@ -1546,7 +1547,7 @@ const PIN = { lavoro: false, stato: '' }, PIN_ORA = 'atelier-pin-ultimo';
 function pinterestHtml() {
   const u = imp().home.pinterest;
   return `<div class="cartella" id="pinbox"><b>📌 Bacheca Pinterest</b><p class="small ${u ? '' : 'muted'}">Salva i pin che ti piacciono su una tua bacheca <b>pubblica</b>: quando apri l'app (telefono o PC) li trasformo da soli in disegni, a un colore e a colori.${PIN.stato ? `<br><span class="muted">${esc(PIN.stato)}</span>` : ''}</p>
-    <div class="row pinrow"><input id="pinurl" value="${esc(u)}" placeholder="Link della bacheca, es. https://pin.it/…" inputmode="url" autocomplete="off" aria-label="Link della bacheca Pinterest"><button class="btn small pri" data-pinsalva>${u ? 'Aggiorna' : 'Collega'}</button>${u ? '<button class="btn small" data-pinora>Controlla ora</button><button class="btn small" data-pinvia>Scollega</button>' : ''}</div></div>`;
+    <div class="row pinrow"><input id="pinurl" value="${esc(u)}" placeholder="Link della bacheca, es. https://pin.it/…" inputmode="url" autocomplete="off" aria-label="Link della bacheca Pinterest"><button class="btn small pri" data-pinsalva>${u ? 'Aggiorna' : 'Collega'}</button>${u ? `<button class="btn small" data-pinora>Controlla ora</button>${imp().home.galleria.some(g => g.fonte === 'pinterest') ? '<button class="btn small" data-pinrifai>Rifai con le linee nuove</button>' : ''}<button class="btn small" data-pinvia>Scollega</button>` : ''}</div></div>`;
 }
 const aggiornaPinUI = () => { const c = $('#pinbox'); if (c) c.outerHTML = pinterestHtml(); };
 function nomePin(p, n) {
@@ -1555,7 +1556,7 @@ function nomePin(p, n) {
   return t && t.length <= 30 ? t : 'Da Pinterest ' + n;
 }
 const conColori = nome => /\)$/.test(nome) ? conSuffisso(nome.slice(0, -1), ' · colori)') : conSuffisso(nome, ' (colori)');
-async function pinterestControlla({ forza = false } = {}) {
+async function pinterestControlla({ forza = false, rifai = false } = {}) {
   const H = imp().home; if (!H.pinterest || PIN.lavoro || !navigator.onLine) return;
   if (!forza && Date.now() - (+localStorage.getItem(PIN_ORA) || 0) < 15 * 60e3) return;
   try { localStorage.setItem(PIN_ORA, String(Date.now())); } catch {}
@@ -1564,7 +1565,8 @@ async function pinterestControlla({ forza = false } = {}) {
   try {
     let lista; try { lista = await api('pinterest', { method: 'POST', body: { url: H.pinterest } }); } catch (e) { PIN.stato = e.message; if (forza) { suona('errore'); toast(e.message, true); } return; }
     const visti = new Set(imp().home.pinVisti), fatte = new Set(imp().home.galleria.map(g => g.chiave).filter(Boolean));
-    const pins = lista.pins || [], nuovi = pins.filter(p => !visti.has(p.id) && !fatte.has('pin-' + p.id)).reverse().slice(0, 8);
+    const pins = lista.pins || [], nuovi = rifai ? pins.filter(p => fatte.has('pin-' + p.id)).slice(0, 12) : pins.filter(p => !visti.has(p.id) && !fatte.has('pin-' + p.id)).reverse().slice(0, 8);
+    if (!nuovi.length && rifai) { if (forza) toast('Nessun disegno della bacheca da rifare'); return; }
     if (!nuovi.length) { PIN.stato = `Ultimo controllo alle ${ora}: nessun pin nuovo (${pins.length} sulla bacheca).`; if (forza) toast('Nessun pin nuovo sulla bacheca'); return; }
     const { converti, inWebp } = await import('./convertitore.js');
     const aggiunte = [], fatti = []; let num = imp().home.galleria.filter(g => g.fonte === 'pinterest' && !g.colori).length;
@@ -1587,6 +1589,9 @@ async function pinterestControlla({ forza = false } = {}) {
       } catch { break; }   // salvataggio non riuscito (rete): riprovo dopo
     }
     const att = imp().home, gia = new Set(att.galleria.map(g => g.chiave).filter(Boolean)), nuoveG = aggiunte.filter(a => !gia.has(a.chiave));
+    if (rifai) { const per = Object.fromEntries(aggiunte.map(a => [a.chiave, a.url])), n = aggiunte.filter(a => gia.has(a.chiave)).length;
+      salvaImp({ home: { galleria: [...att.galleria.map(g => per[g.chiave] ? { ...g, url: per[g.chiave] } : g), ...nuoveG] } });
+      PIN.stato = `Rifatti alle ${ora}: ${n} disegni con le linee nuove.`; suona('conferma'); toast(`📌 ${n} disegni della bacheca rifatti con le linee nuove (nomi, preset e impostazioni restano)`, true); return; }
     if (nuoveG.length || fatti.length) salvaImp({ home: { galleria: [...att.galleria, ...nuoveG], pinVisti: [...att.pinVisti, ...fatti] } });
     PIN.stato = `Ultimo controllo alle ${ora}: ${fatti.length} pin nuovi trasformati.`;
     if (nuoveG.length) { suona('conferma'); toast(`📌 ${fatti.length} ${fatti.length === 1 ? 'pin nuovo è' : 'pin nuovi sono'} ora disegni nella galleria`, true); }
@@ -1881,7 +1886,7 @@ document.addEventListener('click', e => {
 }, true);
 document.addEventListener('click', async e => {
   if (e.target.id === 'drawer') return closeDrawer();
-  const t = e.target.closest('[data-studio],[data-studis],[data-papri],[data-pnuovo],[data-pgiro],[data-protaz],[data-so],[data-ssw],[data-shcol],[data-sacol],[data-stmodo],[data-stplay],[data-stcambia],[data-stdis],[data-stapplica],[data-stsalva],[data-stnuovo],[data-stpdel],[data-pinsalva],[data-pinora],[data-pinvia],[data-preset],[data-galfil],[data-hcol],[data-cartcollega],[data-cartcontrolla],[data-cartvia],[data-galmod],[data-galplay],[data-galopz],[data-galsw],[data-galcol],[data-galdel],[data-accvia],[data-salta],[data-noevid],[data-imp],[data-impsw],[data-prova],[data-impreset],[data-consdes],[data-consst],[data-chatcat],[data-cpk],[data-cpksalva],[data-cpkauto],[data-hkf],[data-hkapri],[data-hkreset],[data-scegliev],[data-evidenza],[data-chiedikit],[data-chiedi],[data-destab],[data-desapri],[data-desnuovo],[data-desmod],[data-desdel],[data-desaggiorna],[data-offdel],[data-cercafoto],[data-inquadra],[data-account],[data-fab],[data-syncora],[data-qta],[data-editprod],[data-addlista],[data-installa],[data-esci],[data-esporta],[data-spesakit],[data-comprato],[data-ricomprato],[data-delvoce],[data-telefono],[data-addprod],[data-kit],[data-add],[data-close],[data-liv],[data-consegnato],[data-inarrivo],[data-tab],[data-metodo],[data-passo],[data-stop]');
+  const t = e.target.closest('[data-studio],[data-studis],[data-papri],[data-pnuovo],[data-pgiro],[data-protaz],[data-so],[data-ssw],[data-shcol],[data-sacol],[data-stmodo],[data-stplay],[data-stcambia],[data-stdis],[data-stapplica],[data-stsalva],[data-stnuovo],[data-stpdel],[data-pinsalva],[data-pinora],[data-pinrifai],[data-pinvia],[data-preset],[data-galfil],[data-hcol],[data-cartcollega],[data-cartcontrolla],[data-cartvia],[data-galmod],[data-galplay],[data-galopz],[data-galsw],[data-galcol],[data-galdel],[data-accvia],[data-salta],[data-noevid],[data-imp],[data-impsw],[data-prova],[data-impreset],[data-consdes],[data-consst],[data-chatcat],[data-cpk],[data-cpksalva],[data-cpkauto],[data-hkf],[data-hkapri],[data-hkreset],[data-scegliev],[data-evidenza],[data-chiedikit],[data-chiedi],[data-destab],[data-desapri],[data-desnuovo],[data-desmod],[data-desdel],[data-desaggiorna],[data-offdel],[data-cercafoto],[data-inquadra],[data-account],[data-fab],[data-syncora],[data-qta],[data-editprod],[data-addlista],[data-installa],[data-esci],[data-esporta],[data-spesakit],[data-comprato],[data-ricomprato],[data-delvoce],[data-telefono],[data-addprod],[data-kit],[data-add],[data-close],[data-liv],[data-consegnato],[data-inarrivo],[data-tab],[data-metodo],[data-passo],[data-stop]');
   if (!t) return;
   if ('stop' in t.dataset) return; // link dentro una card
   try {
@@ -1936,6 +1941,7 @@ document.addEventListener('click', async e => {
       salvaImp({ home: { pinterest: v } }); PIN.stato = ''; aggiornaPinUI(); return pinterestControlla({ forza: true });
     }
     if ('pinora' in t.dataset) return pinterestControlla({ forza: true });
+    if ('pinrifai' in t.dataset) return pinterestControlla({ forza: true, rifai: true });
     if ('pinvia' in t.dataset) { salvaImp({ home: { pinterest: '' } }); PIN.stato = ''; aggiornaPinUI(); return toast('Bacheca scollegata (i disegni restano)'); }
     if ('cartcollega' in t.dataset) return cartellaCollega();
     if ('cartcontrolla' in t.dataset) return cartellaControlla({ chiedi: true });

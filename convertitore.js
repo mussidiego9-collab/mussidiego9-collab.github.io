@@ -137,13 +137,13 @@ function catene(E, w, h, minimo) {
   return out;
 }
 // liscia i punti (media gaussiana) e li semplifica (Douglas-Peucker): linee nette, senza scalini
-function liscia(p, w) {
+function liscia(p, w, tolleranza = .9) {
   const xs = p.map(i => i % w), ys = p.map(i => (i / w) | 0), n = p.length, k = [.06, .12, .2, .24, .2, .12, .06], X = [], Yy = [];
   for (let i = 0; i < n; i++) { let sx = 0, sy = 0; for (let j = -3; j <= 3; j++) { const q = Math.min(n - 1, Math.max(0, i + j)); sx += xs[q] * k[j + 3]; sy += ys[q] * k[j + 3]; } X.push(sx); Yy.push(sy); }
   const tieni = new Uint8Array(n); tieni[0] = tieni[n - 1] = 1;
   const rdp = (a, b) => { let mx = 0, mi = -1; const dx = X[b] - X[a], dy = Yy[b] - Yy[a], L = Math.hypot(dx, dy) || 1;
     for (let i = a + 1; i < b; i++) { const d = Math.abs(dy * X[i] - dx * Yy[i] + X[b] * Yy[a] - Yy[b] * X[a]) / L; if (d > mx) { mx = d; mi = i; } }
-    if (mx > .6) { tieni[mi] = 1; rdp(a, mi); rdp(mi, b); } };
+    if (mx > tolleranza) { tieni[mi] = 1; rdp(a, mi); rdp(mi, b); } };
   rdp(0, n - 1);
   const out = []; for (let i = 0; i < n; i++) if (tieni[i]) out.push([X[i] + .5, Yy[i] + .5]);
   return out;
@@ -160,9 +160,77 @@ function campoColore(rgb, w, h) {
   return (x, y) => { const i = Math.min(h - 1, y | 0) * w + Math.min(w - 1, x | 0), p = p2[i], f = Math.min(1, p / .08);
     return `rgb(${Math.round(r2[i] / p * f + 238 * (1 - f))},${Math.round(g2[i] / p * f + 240 * (1 - f))},${Math.round(b2[i] / p * f + 242 * (1 - f))})`; };
 }
+// appiattisce le superfici tenendo i bordi (filtro bilaterale): spariscono graffi, riflessi e grana, restano i confini tra le placche
+function appiattisci(rgb, w, h, passate = 2, r = 3, sc = 24) {
+  let R = new Float32Array(w * h), G = new Float32Array(w * h), B = new Float32Array(w * h);
+  for (let i = 0; i < w * h; i++) { R[i] = rgb[i * 4]; G[i] = rgb[i * 4 + 1]; B[i] = rgb[i * 4 + 2]; }
+  const off = [], ws = [];
+  for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) { if (dx * dx + dy * dy > r * r) continue; off.push([dx, dy]); ws.push(Math.exp(-(dx * dx + dy * dy) / (r * r))); }
+  const cw = new Float32Array(3 * 256 * 3); for (let d = 0; d < cw.length; d++) cw[d] = Math.exp(-(d * d) / (2 * sc * sc * 3));
+  for (let p = 0; p < passate; p++) {
+    const R2 = new Float32Array(w * h), G2 = new Float32Array(w * h), B2 = new Float32Array(w * h);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const i = y * w + x, r0 = R[i], g0 = G[i], b0 = B[i]; let sr = 0, sg = 0, sb = 0, sw = 0;
+      for (let k = 0; k < off.length; k++) {
+        const xx = x + off[k][0], yy = y + off[k][1]; if (xx < 0 || yy < 0 || xx >= w || yy >= h) continue;
+        const j = yy * w + xx, d = Math.abs(R[j] - r0) + Math.abs(G[j] - g0) + Math.abs(B[j] - b0), q = ws[k] * cw[d | 0];
+        sr += R[j] * q; sg += G[j] * q; sb += B[j] * q; sw += q;
+      }
+      R2[i] = sr / sw; G2[i] = sg / sw; B2[i] = sb / sw;
+    }
+    R = R2; G = G2; B = B2;
+  }
+  const out = new Uint8ClampedArray(w * h * 4); for (let i = 0; i < w * h; i++) { out[i * 4] = R[i]; out[i * 4 + 1] = G[i]; out[i * 4 + 2] = B[i]; out[i * 4 + 3] = 255; }
+  return out;
+}
+// chiude le linee: ogni estremo libero viene prolungato fino alla linea più vicina che sta "davanti" (placche chiuse, niente buchi)
+function chiudiLinee(tr, w, h) {
+  const R = Math.max(8, w * .03), cs = Math.ceil(R), GW = Math.ceil(w / cs), GH = Math.ceil(h / cs), griglia = new Map();
+  tr.forEach((p, t) => { for (let i = 0; i < p.length; i++) {   // punti lungo i segmenti, ogni ~2 px
+    const [ax, ay] = p[i], [bx, by] = p[Math.min(p.length - 1, i + 1)], n = Math.max(1, Math.ceil(Math.hypot(bx - ax, by - ay) / 2));
+    for (let k = 0; k < n; k++) { const x = ax + (bx - ax) * k / n, y = ay + (by - ay) * k / n, c = ((y / cs) | 0) * GW + ((x / cs) | 0);
+      (griglia.get(c) || griglia.set(c, []).get(c)).push([x, y, t, i]); } } });
+  const ponti = [], legati = new Uint8Array(tr.length);
+  tr.forEach((p, t) => {
+    if (p.length < 2) return;
+    for (const fine of [0, 1]) {
+      const e = fine ? p[p.length - 1] : p[0], q = fine ? p[Math.max(0, p.length - 4)] : p[Math.min(p.length - 1, 3)];
+      let dx = e[0] - q[0], dy = e[1] - q[1]; const L = Math.hypot(dx, dy) || 1; dx /= L; dy /= L;
+      const cx = (e[0] / cs) | 0, cy = (e[1] / cs) | 0; let best = null, bs = Infinity;
+      for (let yy = cy - 1; yy <= cy + 1; yy++) for (let xx = cx - 1; xx <= cx + 1; xx++) {
+        if (xx < 0 || yy < 0 || xx >= GW || yy >= GH) continue;
+        for (const pt of griglia.get(yy * GW + xx) || []) {
+          if (pt[2] === t && Math.abs(pt[3] - (fine ? p.length - 1 : 0)) < 6) continue;   // non me stesso vicino all'estremo
+          const vx = pt[0] - e[0], vy = pt[1] - e[1], d = Math.hypot(vx, vy); if (d < 1.5 || d > R) continue;
+          const cos = (vx * dx + vy * dy) / d; if (cos < .5) continue;   // solo "in avanti" (±60°)
+          const sc = d * (2 - cos); if (sc < bs) { bs = sc; best = pt; }
+        }
+      }
+      if (best) { ponti.push([[e[0], e[1]], [best[0], best[1]]]); legati[t] = 1; legati[best[2]] = 1; }
+    }
+  });
+  return { ponti, legati };
+}
+// la sagoma esterna (tutto quello che non è raggiungibile dal bordo dell'immagine) → tracciati da disegnare più marcati
+function sagoma(mono, w, h) {
+  const d = ctx2(mono).getImageData(0, 0, w, h).data, r = Math.max(3, Math.round(w * .006));
+  let M = new Float32Array(w * h); for (let i = 0; i < w * h; i++) M[i] = d[i * 4 + 3] > 60 ? 1 : 0;
+  M = ingrossa(M, w, h, r);
+  const fuori = new Uint8Array(w * h), st = [];
+  for (let x = 0; x < w; x++) for (const y of [0, h - 1]) { const i = y * w + x; if (!M[i] && !fuori[i]) { fuori[i] = 1; st.push(i); } }
+  for (let y = 0; y < h; y++) for (const x of [0, w - 1]) { const i = y * w + x; if (!M[i] && !fuori[i]) { fuori[i] = 1; st.push(i); } }
+  while (st.length) { const i = st.pop(), x = i % w; for (const o of [x > 0 ? -1 : 0, x < w - 1 ? 1 : 0, -w, w]) { const j = i + o; if (o && j >= 0 && j < w * h && !fuori[j] && !M[j]) { fuori[j] = 1; st.push(j); } } }
+  // restringo di nuovo l'interno (la dilatazione lo aveva gonfiato) e prendo il suo bordo
+  let F = new Float32Array(w * h); for (let i = 0; i < w * h; i++) F[i] = fuori[i];
+  F = ingrossa(F, w, h, r - 1);
+  const E = new Uint8Array(w * h);
+  for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) { const i = y * w + x; if (!F[i] && (F[i - 1] || F[i + 1] || F[i - w] || F[i + w])) E[i] = 1; }
+  return catene(E, w, h, Math.round(w * .04)).map(p => liscia(p, w, 1.2)).filter(p => p.length > 1);
+}
 function disegnaTracciati(tr, w, h, spessore, colore) {
-  const c = tela(w, h), g = ctx2(c); g.lineCap = 'round'; g.lineJoin = 'round'; g.lineWidth = 1.1 + spessore * .5;
+  const c = tela(w, h), g = ctx2(c); g.lineCap = 'round'; g.lineJoin = 'round';
   for (const p of tr) {
+    g.lineWidth = (1.1 + spessore * .5) * (p.w || 1);
     if (!colore) { g.strokeStyle = 'rgb(240,240,240)'; g.beginPath(); g.moveTo(p[0][0], p[0][1]); for (let i = 1; i < p.length; i++) g.lineTo(p[i][0], p[i][1]); g.stroke(); continue; }
     for (let i = 1; i < p.length; i++) {   // a pezzi, ognuno col colore del punto in cui passa
       g.strokeStyle = colore((p[i - 1][0] + p[i][0]) / 2, (p[i - 1][1] + p[i][1]) / 2);
@@ -216,8 +284,17 @@ export async function converti(src, opz = {}) {
     A = new Float32Array(w * h); for (let i = 0; i < w * h; i++) A[i] = Math.max(0, Math.min(1, (200 - Y[i]) / 120));
     A = ingrossa(A, w, h, Math.max(0, spessore - 2));
   } else {   // foto o illustrazione: linee nette come un disegno vettoriale
-    const tr = catene(bordiColore(rgb, Y, w, h, dettaglio), w, h, Math.round(w * .02)).map(p => liscia(p, w)).filter(p => p.length > 1);
-    vett = { mono: disegnaTracciati(tr, w, h, spessore, null), col: disegnaTracciati(tr, w, h, spessore, campoColore(rgb, w, h)) };
+    const piatto = appiattisci(rgb, w, h), Yp = luma(piatto, w, h);
+    let tr = catene(bordiColore(piatto, Yp, w, h, dettaglio), w, h, Math.round(w * .018)).map(p => liscia(p, w)).filter(p => p.length > 1);
+    const { ponti, legati } = chiudiLinee(tr, w, h);
+    // via i pezzetti corti rimasti isolati (grana, scritte piccole): restano le linee che formano le placche
+    const lung = p => p.reduce((s, q, i) => i ? s + Math.hypot(q[0] - p[i - 1][0], q[1] - p[i - 1][1]) : 0, 0);
+    tr = tr.filter((p, t) => legati[t] || lung(p) > w * .045).concat(ponti);
+    const bozza = disegnaTracciati(tr, w, h, spessore, null);
+    const contorno = sagoma(bozza, w, h).map(p => Object.assign(p, { w: 1.5 }));
+    tr = tr.concat(contorno);
+    const colore = campoColore(rgb, w, h);
+    vett = { mono: disegnaTracciati(tr, w, h, spessore, null), col: disegnaTracciati(tr, w, h, spessore, colore) };
     A = alfaPulito(vett.mono, w, h);
   }
   // occhi al neon: bagliore sopra al disegno
