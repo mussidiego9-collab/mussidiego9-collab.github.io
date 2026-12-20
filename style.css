@@ -1321,3 +1321,19 @@ button.pnuovo { border-radius: 12px; align-content: start; }
 .galadd small { color: var(--muted); }
 .imp-gruppo .cartella { border: 1px solid var(--line); border-radius: 14px; background: var(--card); padding: 16px; gap: 10px; }
 .imp-gruppo .cartella > b { font-size: 15px; }
+
+/* ===================== v0.14.4 · Studio centrato sul PC, un solo scorrimento ===================== */
+.st-testa { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.st-testa .code { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.st-scelta .gal { max-height: none; overflow: visible; }
+.gal { overscroll-behavior: auto; }
+@media (min-width: 900px) {
+  .drawer.d-studio { justify-content: center; align-items: center; padding: 2vh 2vw; }
+  .sheet.sheet-studio { width: min(1480px, 100%); height: min(96vh, 1000px); display: flex; flex-direction: column; overflow: hidden; padding: 16px 24px 0; border: 1px solid var(--line2); border-radius: 18px; animation: fade .25s both; box-shadow: 0 30px 80px #000a; }
+  .sheet-studio .studio { flex: 1; min-height: 0; grid-template-columns: minmax(0, 1.5fr) minmax(360px, 1fr); grid-template-rows: minmax(0, 1fr) auto; gap: 0 28px; margin-top: 10px; }
+  .sheet-studio .studio-sim { position: static; grid-row: 1; align-self: stretch; display: flex; flex-direction: column; min-height: 0; padding: 0 0 12px; border: 0; }
+  .sheet-studio .simbox { flex: 1; min-height: 0; height: auto !important; }
+  .sheet-studio .studio-ctrl { grid-row: 1; max-height: none; height: 100%; overflow-y: auto; overscroll-behavior: auto; padding-right: 10px; }
+  .sheet-studio .st-piede { position: static; grid-row: 2; grid-column: 1 / -1; margin: 0 -24px; padding: 12px 24px 14px; background: var(--bg2); }
+}
+.gal, .gal-pag .gal, .st-scelta .gal { max-height: none; overflow: visible; }

@@ -16,8 +16,11 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 const eur = n => (+n || 0).toLocaleString('it-IT', { style: 'currency', currency: 'EUR' });
 const money = (n, v) => v === 'EUR' ? eur(n) : `${(+n).toLocaleString('it-IT')} ${v === 'JPY' ? '¥' : esc(v)}`;
 const dataIt = d => d ? new Date(d + 'T12:00').toLocaleDateString('it-IT', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
-const APP_VER = '0.14.3';
+const APP_VER = '0.14.4';
 const NOVITA = [
+  'Studio Home sul PC: ora si apre al centro e occupa tutto lo schermo, con la Home simulata grande a sinistra e le regolazioni a destra. Un solo scorrimento, niente più blocchi su e giù.',
+  'Nello studio, quando cambi disegno, ci sono di nuovo tutti i filtri: Da Pinterest, A colori, Scribble, Gundam e Serie.',
+  'Cartella del PC: "Rifai con le linee nuove" anche per i disegni nati dalle immagini della cartella.',
   'Disegni dalle immagini più precisi: dove un contorno nero dava due linee vicine ora ce n\'è una sola, le linee sono più dritte e pulite, le scritte e le didascalie dei poster vengono tolte (quasi sempre), i colori restano quelli dei pezzi. Per rifare i pin già trasformati: Impostazioni › Home e sfondo › Disegni automatici › "Rifai con le linee nuove".',
   'Impostazioni rifatte più pulite: in cima vedi la tua Home e apri lo studio, sotto un elenco semplice. Galleria e disegni automatici hanno la loro pagina.',
   'Disegni dalle immagini: ora prendo le linee anche nelle parti scure o nere del Gundam (prima restavano vuote), con una soglia che si adatta zona per zona.',
@@ -984,8 +987,7 @@ function viewImpostazioni() {
   ${gruppo('All\'apertura mostra', scelta('home.rotazione', H.rotazione, ROTAZIONI))}
   ${gruppo('Nella Home', interruttore('home.evidenza', H.evidenza, 'Kit in evidenza', 'Con "Riprendi da qui"') + interruttore('home.numeri', H.numeri, 'Numeri rapidi', 'In arrivo, da comprare, consigliati') + interruttore('home.saluto', H.saluto, 'Saluto'))}`,
   galleria: () => `<section class="imp-gruppo gal-pag">
-    <div class="galfiltri" role="group" aria-label="Filtra i disegni">${Object.entries(GAL_FILTRI).map(([id, n]) => [id, n, id === 'tutti' ? H.galleria.length : H.galleria.filter(g => catDisegno(g).includes(id)).length]).filter(([id, , c]) => c || id === 'tutti' || GALFIL === id).map(([id, n, c]) => `<button class="chip ${GALFIL === id ? 'on' : ''}" data-galfil="${id}">${n} <small>${c}</small></button>`).join('')}</div>
-    ${filtriGalHtml(H.galleria)}
+    ${chipsGal(H.galleria)}${filtriGalHtml(H.galleria)}
     <div class="gal" data-f="${GALFIL}"><label class="galit galadd"><span class="dis-pv"><span>＋</span></span><b>Aggiungi</b><small>Immagini o pacchetto .zip</small><input type="file" accept="image/*,.json,application/json,.zip,application/zip" multiple hidden data-heroimg></label>
       ${H.galleria.map(g => `<div class="galit ${H.disegno === g.id ? 'on' : ''}" data-gid="${esc(g.id)}" data-cat="${catDisegno(g).join(' ')}" ${visibileGal(g) ? '' : 'hidden'}><button class="galsel" data-studis="${esc(g.id)}"><span class="dis-pv">${g.aureola.on ? '<i class="gal-aur"></i>' : ''}${g.svg ? MECHA_SVG : `<img src="${esc(g.url)}" alt="" loading="lazy">`}</span><b>${esc(g.nome)}</b><small>${esc(riconosci(g).modello)}</small></button></div>`).join('')}
       <div class="galit ${H.disegno === 'nessuno' ? 'on' : ''}"><button class="galsel" data-imp="home.disegno" data-v="nessuno"><span class="dis-pv"><span>—</span></span><b>Nessun disegno</b><small>Solo lo sfondo</small></button></div></div>
@@ -1054,6 +1056,7 @@ function filtriGalHtml(G) {
   const sel = (campo, val, tutti, etichetta) => `<label class="galsel-f"><span>${etichetta}</span><select data-galsf="${campo}" aria-label="${etichetta}"><option value="">${tutti}</option>${conta(campo).map(([v, n]) => `<option value="${esc(v)}" ${val === v ? 'selected' : ''}>${esc(v)} (${n})</option>`).join('')}</select></label>`;
   return `<div class="galtendine">${sel('modello', GALMOD, 'Tutti i Gundam', 'Gundam')}${sel('serie', GALSER, 'Tutte le serie', 'Serie')}<span class="muted small" id="galconta"></span></div>`;
 }
+const chipsGal = G => `<div class="galfiltri" role="group" aria-label="Filtra i disegni">${Object.entries(GAL_FILTRI).map(([id, n]) => [id, n, id === 'tutti' ? G.length : G.filter(g => catDisegno(g).includes(id)).length]).filter(([id, , c]) => c || id === 'tutti' || GALFIL === id).map(([id, n, c]) => `<button class="chip ${GALFIL === id ? 'on' : ''}" data-galfil="${id}">${n} <small>${c}</small></button>`).join('')}</div>`;
 function filtraGal() {
   const G = imp().home.galleria; let n = 0;
   $$('.gal .galit[data-gid]').forEach(it => { const g = G.find(x => x.id === it.dataset.gid); const v = !g || visibileGal(g); it.hidden = !v; if (v) n++; });
@@ -1133,11 +1136,16 @@ function simHtml(gioca) {
     <div class="sim-top"><span class="sim-menu"></span><span class="logo logo-tri"><i class="lg1"></i><i class="lg2"></i><i class="lg3"></i></span><span class="sim-acc"></span></div>
     <div class="sim-app">${viewHome(L, 'sim ' + (gioca && !FERMO() ? 'gioca' : 'fermo'))}</div></div>`;
 }
+const STUDIO_LARGO = () => matchMedia('(min-width: 900px)').matches;
 function adattaSim() {
   const box = $('#simbox'), sc = box?.querySelector('.sim-schermo'); if (!sc) return;
-  const [W, Hh] = SIM[STUDIO.modo], maxH = Math.min(innerHeight * (innerWidth > 900 ? .66 : .36), 560);
-  const k = Math.min(box.clientWidth / W, maxH / Hh);
-  sc.style.transform = `scale(${k})`; sc.style.left = Math.max(0, (box.clientWidth - W * k) / 2) + 'px'; box.style.height = Math.round(Hh * k) + 'px';
+  const [W, Hh] = SIM[STUDIO.modo];
+  if (STUDIO_LARGO()) {   // PC: la Home simulata riempie tutta la colonna di sinistra, centrata
+    box.style.height = ''; const k = Math.min(box.clientWidth / W, box.clientHeight / Hh);
+    sc.style.transform = `scale(${k})`; sc.style.left = Math.max(0, (box.clientWidth - W * k) / 2) + 'px'; sc.style.top = Math.max(0, (box.clientHeight - Hh * k) / 2) + 'px'; return;
+  }
+  const k = Math.min(box.clientWidth / W, Math.min(innerHeight * .36, 560) / Hh);
+  sc.style.transform = `scale(${k})`; sc.style.top = '0px'; sc.style.left = Math.max(0, (box.clientWidth - W * k) / 2) + 'px'; box.style.height = Math.round(Hh * k) + 'px';
 }
 function aggiornaSim(gioca = false) { const b = $('#simbox'); if (!b) return; b.innerHTML = simHtml(gioca); adattaSim(); if (gioca) suoniHero(b); }
 addEventListener('resize', () => { if (STUDIO && $('#simbox')) adattaSim(); });
@@ -1148,14 +1156,14 @@ const sSl = (campo, nome, min, max, step, v, fmt) => `<label class="vol">${nome}
 function studioHtml() {
   const S = STUDIO, H = imp().home, g = gStudio(), a = S.dis.aureola, r = riconosci(g);
   const nomeSugg = `${r.modello === 'Vari' ? g.nome : r.modello} · ${FONDALI[S.fondale].nome}`.slice(0, 30);
-  return `<button class="btn small x" data-close>Chiudi ✕</button><div class="code">HOME · STUDIO${S.presetId ? ' · PRESET' : ''}</div>
+  return `<div class="st-testa"><div class="code">HOME · STUDIO${S.presetId ? ' · PRESET ' + esc(S.nome) : ''}</div><button class="btn small" data-close>Chiudi ✕</button></div>
   <div class="studio">
     <div class="studio-sim"><div class="sim-barra"><div class="seg" role="group" aria-label="Schermo"><button class="${S.modo === 'tel' ? 'on' : ''}" data-stmodo="tel">📱 Telefono</button><button class="${S.modo === 'pc' ? 'on' : ''}" data-stmodo="pc">🖥 PC</button></div><button class="btn small" data-stplay>▶ Rivedi</button></div>
       <div class="simbox" id="simbox" aria-label="Anteprima della Home">${simHtml(true)}</div></div>
     <div class="studio-ctrl">
       <h2>Disegno</h2>
       <div class="st-dis"><span class="st-th">${miniLook({ ...lookStudio(), fondale: 'nessuno' })}</span><span class="st-dn"><input class="inl" value="${esc(g.nome)}" maxlength="40" data-stnome aria-label="Nome del disegno"><small>${esc(r.modello)} · ${esc(r.serie)}</small></span><button class="btn small" data-stcambia aria-expanded="${S.scelta}">${S.scelta ? 'Chiudi' : 'Cambia'}</button></div>
-      ${S.scelta ? `<div class="st-scelta">${filtriGalHtml(H.galleria)}<div class="gal">${H.galleria.map(x => `<div class="galit ${x.id === S.disegno ? 'on' : ''}" data-gid="${esc(x.id)}" ${visibileGal(x) ? '' : 'hidden'}><button class="galsel" data-stdis="${esc(x.id)}"><span class="dis-pv">${x.svg ? MECHA_SVG : `<img src="${esc(x.url)}" alt="" loading="lazy">`}</span><b>${esc(x.nome)}</b></button></div>`).join('')}</div></div>` : ''}
+      ${S.scelta ? `<div class="st-scelta">${chipsGal(H.galleria)}${filtriGalHtml(H.galleria)}<div class="gal">${H.galleria.map(x => `<div class="galit ${x.id === S.disegno ? 'on' : ''}" data-gid="${esc(x.id)}" ${visibileGal(x) ? '' : 'hidden'}><button class="galsel" data-stdis="${esc(x.id)}"><span class="dis-pv">${x.svg ? MECHA_SVG : `<img src="${esc(x.url)}" alt="" loading="lazy">`}</span><b>${esc(x.nome)}</b></button></div>`).join('')}</div></div>` : ''}
       <h2>Sfondo</h2>
       ${sOpz('fondale', S.fondale, FONDALI, (id, f) => `<span class="fd-pv">${id === 'nessuno' ? '' : `<span class="fondale fd-${id}"></span>`}</span><b>${f.nome}</b>`)}
       ${sSl('intensita', 'Intensità', .1, 1, .05, S.intensita, 'pct')}
@@ -1185,8 +1193,8 @@ function studioHtml() {
 }
 function disegnaStudio(apri = false) {
   const sh = $('.sheet'), y = sh?.scrollTop || 0;
-  if (apri || !sh || $('#drawer').hidden) { openDrawer(studioHtml()); $('.sheet').classList.add('sheet-studio'); }
-  else { sh.innerHTML = studioHtml(); sh.scrollTop = y; }
+  if (apri || !sh || $('#drawer').hidden) { openDrawer(studioHtml()); $('.sheet').classList.add('sheet-studio'); $('#drawer').classList.add('d-studio'); }
+  else { const c = $('.studio-ctrl'), yc = c?.scrollTop || 0; sh.innerHTML = studioHtml(); sh.scrollTop = y; const c2 = $('.studio-ctrl'); if (c2) c2.scrollTop = yc; }
   adattaSim(); requestAnimationFrame(adattaSim); suoniHero($('#simbox'));
 }
 const prendi = (o, path) => path.split('.').reduce((x, k) => x?.[k], o);
@@ -1210,7 +1218,7 @@ function studioClick(t) {
   if (t.dataset.stmodo) { S.modo = t.dataset.stmodo; $$('[data-stmodo]').forEach(b => b.classList.toggle('on', b === t)); aggiornaSim(true); return true; }
   if ('stplay' in t.dataset) { aggiornaSim(true); return true; }
   if ('stcambia' in t.dataset) { S.scelta = !S.scelta; disegnaStudio(); return true; }
-  if (t.dataset.stdis) { const g = imp().home.galleria.find(x => x.id === t.dataset.stdis); if (!g) return true; S.disegno = g.id; S.dis = disDi(g); S.scelta = false; suona('conferma'); disegnaStudio(); $('.sheet').scrollTop = 0; return true; }
+  if (t.dataset.stdis) { const g = imp().home.galleria.find(x => x.id === t.dataset.stdis); if (!g) return true; S.disegno = g.id; S.dis = disDi(g); S.scelta = false; suona('conferma'); disegnaStudio(); $('.sheet').scrollTop = 0; const c = $('.studio-ctrl'); if (c) c.scrollTop = 0; return true; }
   if ('stapplica' in t.dataset) {
     const H = imp().home, cambia = H.rotazione !== 'fisso';
     salvaImp({ home: { disegno: S.disegno, stile: S.stile, colore: S.colore, fondale: S.fondale, intensita: S.intensita, ...(cambia ? { rotazione: 'fisso' } : {}), galleria: H.galleria.map(g => g.id === S.disegno ? { ...g, ...JSON.parse(JSON.stringify(S.dis)) } : g) } });
@@ -1455,7 +1463,7 @@ function cartellaHtml() {
   if (!PUO_CARTELLA) return `<div class="cartella"><b>📁 Cartella collegata</b><p class="muted small">Dall'app sul PC (con Chrome o Edge) puoi collegare una cartella: ${testo}</p></div>`;
   const h = CARTELLA.handle;
   return `<div class="cartella" id="cartella"><b>📁 Cartella collegata</b>${h ? `<p class="small">Collegata a <b>${esc(h.name)}</b>: ${testo} Controllo quando apri l'app, oppure premi "Controlla ora".${CARTELLA.stato ? `<br><span class="muted">${esc(CARTELLA.stato)}</span>` : ''}</p>
-    <div class="row"><button class="btn small pri" data-cartcontrolla>Controlla ora</button><button class="btn small" data-cartcollega>Cambia cartella</button><button class="btn small" data-cartvia>Scollega</button></div>`
+    <div class="row"><button class="btn small pri" data-cartcontrolla>Controlla ora</button>${imp().home.galleria.some(g => /^cart-.*-colori$/.test(g.chiave || '')) ? '<button class="btn small" data-cartrifai>Rifai con le linee nuove</button>' : ''}<button class="btn small" data-cartcollega>Cambia cartella</button><button class="btn small" data-cartvia>Scollega</button></div>`
     : `<p class="muted small">Consigliata: Desktop › GUNPLA › DISEGNI HOME. ${testo[0].toUpperCase() + testo.slice(1)}</p><div class="row"><button class="btn small pri" data-cartcollega>Collega una cartella</button></div>`}</div>`;
 }
 const aggiornaCartellaUI = () => { const c = $('#cartella'); if (c) c.outerHTML = cartellaHtml(); };
@@ -1489,7 +1497,7 @@ function bannerCartella() {
   b.innerHTML = '📁 <b>Cartella dei disegni</b> · tocca per controllare se ci sono immagini nuove';
   document.body.append(b); setTimeout(() => b.remove(), 20000);
 }
-async function cartellaControlla({ chiedi = false, zitto = false } = {}) {
+async function cartellaControlla({ chiedi = false, zitto = false, rifai = false } = {}) {
   const h = CARTELLA.handle; if (!h || CARTELLA.lavoro) return;
   if (zitto && Date.now() - CARTELLA.ultima < 30e3) return;
   CARTELLA.ultima = Date.now();
@@ -1501,7 +1509,8 @@ async function cartellaControlla({ chiedi = false, zitto = false } = {}) {
   let files; try { files = await immaginiCartella(h); } catch { if (!zitto) toast('Non riesco a leggere la cartella: prova a ricollegarla'); return; }
   if (await ePacchetto(h)) { CARTELLA.stato = 'Questa cartella è un pacchetto di disegni pronti: non la ritrasformo. Importalo da "Aggiungi immagini".'; aggiornaCartellaUI(); if (!zitto) toast(CARTELLA.stato); return; }
   const viste = visteCartella(), fatte = chiaviGalleria(), ora = new Date().toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' });
-  const nuove = files.filter(f => { const k = chiaveFile(f); return !viste.has(k) && !fatte.has(k); });
+  const nuove = rifai ? files.filter(f => fatte.has(chiaveFile(f) + '-colori')) : files.filter(f => { const k = chiaveFile(f); return !viste.has(k) && !fatte.has(k); });
+  if (rifai) return rifaiCartella(nuove);
   if (!nuove.length) { CARTELLA.stato = `Ultimo controllo alle ${ora}: ${nPacchetti ? `${nPacchetti} pacchetti importati, ` : ''}nessuna immagine nuova.`; aggiornaCartellaUI(); if (!zitto && !nPacchetti) toast('Nessuna immagine nuova nella cartella'); return; }
   CARTELLA.lavoro = true;
   const { converti, inWebp } = await import('./convertitore.js');
@@ -1527,6 +1536,24 @@ async function cartellaControlla({ chiedi = false, zitto = false } = {}) {
   CARTELLA.stato = `Ultimo controllo alle ${ora}: ${nImm} immagini nuove trasformate.`;
   if (errore) { suona('errore'); toast(`Cartella: mi sono fermato (${errore.message}). Riprovo alla prossima apertura.`, true); }
   else if (aggiunte.length) { suona('conferma'); toast(`📁 ${nImm} immagini nuove dalla cartella sono ora disegni nella galleria`, true); }
+  if (/^#\/impostazioni/.test(location.hash)) rinfrescaSotto(); else aggiornaCartellaUI();
+}
+// Rifà con il convertitore di adesso i disegni nati dalle immagini della cartella: stessi nomi, preset e impostazioni
+async function rifaiCartella(files) {
+  if (!files.length) return toast('Nessun disegno della cartella da rifare (servono le immagini originali nella cartella)');
+  CARTELLA.lavoro = true; const per = {}; let errore = null;
+  try {
+    const { converti, inWebp } = await import('./convertitore.js');
+    for (const [i, f] of files.entries()) {
+      const k = chiaveFile(f); toast(`📁 Rifaccio ${i + 1} di ${files.length} · ${nomeDaFile(f)}`);
+      let r; try { r = await converti(f, { dettaglio: .5, spessore: 2 }); } catch { continue; }
+      try { per[k] = await caricaDisegno(await inWebp(r.linee)); per[k + '-colori'] = await caricaDisegno(await inWebp(r.colori)); } catch (e) { errore = e; break; }
+    }
+  } finally { CARTELLA.lavoro = false; }
+  const n = Object.keys(per).length / 2 | 0;
+  if (n) salvaImp({ home: { galleria: imp().home.galleria.map(g => per[g.chiave] ? { ...g, url: per[g.chiave] } : g) } });
+  CARTELLA.stato = `Rifatti ${n} disegni della cartella con le linee nuove.`;
+  if (errore) { suona('errore'); toast(`Mi sono fermato (${errore.message}): riprova tra poco`, true); } else { suona('conferma'); toast(`📁 ${n} disegni della cartella rifatti con le linee nuove`, true); }
   if (/^#\/impostazioni/.test(location.hash)) rinfrescaSotto(); else aggiornaCartellaUI();
 }
 // ---------- BACHECA PINTEREST ----------
@@ -1811,7 +1838,7 @@ let RESTA_QUI = false;
 function openDrawer(html) {
   const d = $('#drawer'), sh = $('.sheet', d);
   if (RESTA_QUI && !d.hidden && sh) { RESTA_QUI = false; const y = sh.scrollTop; sh.innerHTML = html; delete sh.dataset.disegno; sh.scrollTop = y; return; }
-  RESTA_QUI = false; if (d.hidden) suona('apri'); d.innerHTML = `<div class="sheet">${html}</div>`; d.hidden = false;
+  RESTA_QUI = false; if (d.hidden) suona('apri'); d.classList.remove('d-studio'); d.innerHTML = `<div class="sheet">${html}</div>`; d.hidden = false;
 }
 function closeDrawer() { if (!$('#drawer').hidden) suona('chiudi'); $('#drawer').hidden = true; if (/^#\/hangar\/./.test(location.hash)) history.replaceState(null, '', '#/hangar'); if (location.hash === '#/account') history.replaceState(null, '', '#/home'); }
 
@@ -1874,7 +1901,7 @@ document.addEventListener('click', e => {
 }, true);
 document.addEventListener('click', async e => {
   if (e.target.id === 'drawer') return closeDrawer();
-  const t = e.target.closest('[data-studio],[data-studis],[data-papri],[data-pnuovo],[data-pgiro],[data-protaz],[data-so],[data-ssw],[data-shcol],[data-sacol],[data-stmodo],[data-stplay],[data-stcambia],[data-stdis],[data-stapplica],[data-stsalva],[data-stnuovo],[data-stpdel],[data-pinsalva],[data-pinora],[data-pinrifai],[data-pinvia],[data-preset],[data-galfil],[data-hcol],[data-cartcollega],[data-cartcontrolla],[data-cartvia],[data-galmod],[data-galplay],[data-galopz],[data-galsw],[data-galcol],[data-galdel],[data-accvia],[data-salta],[data-noevid],[data-imp],[data-impsw],[data-prova],[data-impreset],[data-consdes],[data-consst],[data-chatcat],[data-cpk],[data-cpksalva],[data-cpkauto],[data-hkf],[data-hkapri],[data-hkreset],[data-scegliev],[data-evidenza],[data-chiedikit],[data-chiedi],[data-destab],[data-desapri],[data-desnuovo],[data-desmod],[data-desdel],[data-desaggiorna],[data-offdel],[data-cercafoto],[data-inquadra],[data-account],[data-fab],[data-syncora],[data-qta],[data-editprod],[data-addlista],[data-installa],[data-esci],[data-esporta],[data-spesakit],[data-comprato],[data-ricomprato],[data-delvoce],[data-telefono],[data-addprod],[data-kit],[data-add],[data-close],[data-liv],[data-consegnato],[data-inarrivo],[data-tab],[data-metodo],[data-passo],[data-stop]');
+  const t = e.target.closest('[data-studio],[data-studis],[data-papri],[data-pnuovo],[data-pgiro],[data-protaz],[data-so],[data-ssw],[data-shcol],[data-sacol],[data-stmodo],[data-stplay],[data-stcambia],[data-stdis],[data-stapplica],[data-stsalva],[data-stnuovo],[data-stpdel],[data-pinsalva],[data-pinora],[data-pinrifai],[data-pinvia],[data-preset],[data-galfil],[data-hcol],[data-cartcollega],[data-cartcontrolla],[data-cartrifai],[data-cartvia],[data-galmod],[data-galplay],[data-galopz],[data-galsw],[data-galcol],[data-galdel],[data-accvia],[data-salta],[data-noevid],[data-imp],[data-impsw],[data-prova],[data-impreset],[data-consdes],[data-consst],[data-chatcat],[data-cpk],[data-cpksalva],[data-cpkauto],[data-hkf],[data-hkapri],[data-hkreset],[data-scegliev],[data-evidenza],[data-chiedikit],[data-chiedi],[data-destab],[data-desapri],[data-desnuovo],[data-desmod],[data-desdel],[data-desaggiorna],[data-offdel],[data-cercafoto],[data-inquadra],[data-account],[data-fab],[data-syncora],[data-qta],[data-editprod],[data-addlista],[data-installa],[data-esci],[data-esporta],[data-spesakit],[data-comprato],[data-ricomprato],[data-delvoce],[data-telefono],[data-addprod],[data-kit],[data-add],[data-close],[data-liv],[data-consegnato],[data-inarrivo],[data-tab],[data-metodo],[data-passo],[data-stop]');
   if (!t) return;
   if ('stop' in t.dataset) return; // link dentro una card
   try {
@@ -1933,6 +1960,7 @@ document.addEventListener('click', async e => {
     if ('pinvia' in t.dataset) { salvaImp({ home: { pinterest: '' } }); PIN.stato = ''; aggiornaPinUI(); return toast('Bacheca scollegata (i disegni restano)'); }
     if ('cartcollega' in t.dataset) return cartellaCollega();
     if ('cartcontrolla' in t.dataset) return cartellaControlla({ chiedi: true });
+    if ('cartrifai' in t.dataset) return cartellaControlla({ chiedi: true, rifai: true });
     if ('cartvia' in t.dataset) { await cartellaScollega(); const y = scrollY; render(false); scrollTo(0, y); return toast('Cartella scollegata (i disegni restano)'); }
     if ('noevid' in t.dataset) { salvaImp({ home: { evidenza: false } }); closeDrawer(); render(false); return toast('Home senza kit in evidenza'); }
     if (t.dataset.imp) {
