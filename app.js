@@ -16,8 +16,9 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 const eur = n => (+n || 0).toLocaleString('it-IT', { style: 'currency', currency: 'EUR' });
 const money = (n, v) => v === 'EUR' ? eur(n) : `${(+n).toLocaleString('it-IT')} ${v === 'JPY' ? '¥' : esc(v)}`;
 const dataIt = d => d ? new Date(d + 'T12:00').toLocaleDateString('it-IT', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
-const APP_VER = '0.14.4';
+const APP_VER = '0.14.5';
 const NOVITA = [
+  'Disegni dalle immagini: niente più righe dritte inutili lungo i bordi (cornici e riquadri delle schede).',
   'Studio Home sul PC: ora si apre al centro e occupa tutto lo schermo, con la Home simulata grande a sinistra e le regolazioni a destra. Un solo scorrimento, niente più blocchi su e giù.',
   'Nello studio, quando cambi disegno, ci sono di nuovo tutti i filtri: Da Pinterest, A colori, Scribble, Gundam e Serie.',
   'Cartella del PC: "Rifai con le linee nuove" anche per i disegni nati dalle immagini della cartella.',

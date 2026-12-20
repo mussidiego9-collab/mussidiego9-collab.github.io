@@ -353,6 +353,11 @@ export async function converti(src, opz = {}) {
     for (let x = 0; x < w; x++) E[x] = E[(h - 1) * w + x] = 0; for (let y = 0; y < h; y++) E[y * w] = E[y * w + w - 1] = 0;
     if (scritte) E = togliScritte(E, w, h);
     let tr = catene(E, w, h, Math.round(w * .018)).map(p => liscia(p, w, rdp)).filter(p => p.length > 1);
+    // via le righe dritte lungo i bordi (cornici, bordo della foto, riquadri delle schede): non fanno parte del Gundam
+    const mb = Math.max(w, h) * .04, sottile = Math.max(w, h) * .015;
+    tr = tr.filter(p => { let x0 = 1e9, x1 = -1, y0 = 1e9, y1 = -1; for (const [x, y] of p) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+      const vert = x1 - x0 < sottile && (x1 < mb || x0 > w - 1 - mb), oriz = y1 - y0 < sottile && (y1 < mb || y0 > h - 1 - mb);
+      return !(vert || oriz); });
     const { ponti, legati } = chiudiLinee(tr, w, h);
     // via i pezzetti corti rimasti isolati (grana, scritte piccole): restano le linee che formano le placche
     const lung = p => p.reduce((s, q, i) => i ? s + Math.hypot(q[0] - p[i - 1][0], q[1] - p[i - 1][1]) : 0, 0);
