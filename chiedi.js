@@ -18,31 +18,39 @@ export const FAQ = [
   F('Taglio e montaggio', 'Devo lavare i runner prima di montare?', 'lavare runner sapone olio distaccante third party',
     'Sui **Bandai non serve**. Sui **third-party** sì: spesso hanno un velo d\'olio dello stampo che fa scivolare via panel lining e top coat. Acqua tiepida e sapone per i piatti, spazzolino morbido, poi asciugare all\'aria.', { passo: 'prep-lavaggio' }),
   F('Taglio e montaggio', 'Come uso la spugna abrasiva?', 'spugna abrasiva levigare carteggiare grana segni',
-    'Sempre **dalla grana più grossa alla più fine**, con movimenti leggeri in una sola direzione. Fermati appena il residuo è a filo: levigare troppo cambia la forma del pezzo. Alla fine la grana più fine toglie l\'opacità.', { passo: 'mont-rifinitura' }),
+    'Sempre **dal numero basso al numero alto**: #400, #600, #800 per i segni di taglio, poi #1000-#2500 solo su trasparenti e parti lucide. Movimenti leggeri, e fermati appena il residuo è a filo. Nello step trovi la **tabella** che dice quale lima o spugna usare per ogni difetto.', { passo: 'mont-rifinitura' }),
   F('Taglio e montaggio', 'Quanto tempo ci vuole a montare un kit?', 'quanto tempo ore durata montare kit hg mg rg',
     'Più o meno: **HG 3-5 ore**, **RG 8-12 ore**, **MG 10-20 ore**, PG anche 40. Il panel lining aggiunge un 20-30%, le decal ad acqua di un MG anche 4-6 ore. Meglio sessioni da 1-2 ore: la fretta è la causa di quasi tutti gli errori.'),
-  F('Taglio e montaggio', 'Meglio montare tutto e poi fare il panel lining, o prima?', 'ordine prima dopo montare panel lining pezzi staccati corazze',
-    'La cosa migliore è **montare il frame**, lasciare **staccate le corazze**, fare panel lining sulle corazze e poi chiudere. Sui pezzi staccati arrivi in tutte le linee e il liquido non entra negli incastri.', { passo: 'mont-sottogruppi' }),
+  F('Taglio e montaggio', 'Meglio montare tutto e poi fare il panel lining, o prima?', 'ordine prima dopo montare panel lining pezzi staccati corazze sequenza fasi coating',
+    '**Prima, sui pezzi staccati.** L\'ordine è: taglia, rifinisci, riapri le linee basse col chisel se serve, **panel lining**, e solo dopo monta. Con il Tamiya va una mano di **lucido** prima delle linee. Con il **GM01** puoi lavorare anche a kit montato, ma sempre prima dello spray.', { passo: 'mont-sottogruppi' }),
+  F('Taglio e montaggio', 'Quale lima uso per le sbavature della plastica?', 'lima quale usare sbavature plastica bava residuo gate vetro spugna grana levigare',
+    'Residuo alto: **taglierino**. Residuo basso: **lima in vetro**, piatta e leggera. Graffi: **spugna #400, #600, #800**. Bava ai lati di una linea incisa: **#800 e poi #1000**, una o due passate. Trasparenti: solo **#1000 e più fini**, mai la lima.', { passo: 'mont-rifinitura' }),
+  F('Taglio e montaggio', 'Quando uso il chisel (scriber) e come?', 'chisel cisel scriber incidere incisione linee basse poco profonde riaprire stedi quando',
+    '**Dopo la levigatura e prima di qualsiasi spray o inchiostro**, solo sulle linee troppo basse. Tira la punta verso di te con **2-3 passate leggerissime**, poi togli la bava con la spugna **#800 e #1000** e svuota la linea con lo spazzolino. Provalo prima su un pezzo di runner.', { passo: 'inc-incidi' }),
 
   // ---------- Panel lining ----------
+  F('Panel lining', 'Devo dare un coating prima del Tamiya?', 'coating coat lucido gloss prima tamiya proteggere plastica b-601 protezione',
+    'Sulla plastica PS nuda **non è obbligatorio, ma conviene**: una mano di **lucido B-601** aiuta la pulizia e tiene il solvente più lontano. Aspetta **24 ore** prima del Tamiya. **Mai l\'opaco** sotto: macchia. Attenzione: il lucido riduce il rischio di crepe ma **non rende sicuro l\'ABS**.', { passo: 'luc-spray' }),
+  F('Panel lining', 'Il GM01 si usa prima o dopo il coating?', 'gm01 punta fine prima dopo coating top coat spray lucido ordine',
+    '**Prima.** Il suo inchiostro scioglie spray e vernici: lascia aloni e la punta si intasa. Linee sulla plastica nuda, **24 ore di attesa**, poi il top coat con una prima passata leggerissima.', { passo: 'pl-stesura' }),
   F('Panel lining', 'Che colore uso per le linee?', 'colore colori quale pennarello grigio nero marrone panel lining linee parte bianco blu rosso',
-    'Regola semplice: **grigio sulle parti bianche**, **nero sulle parti grigie e scure**, **marrone su rosso, giallo, arancio e oro**. Nella scheda **Colori** trovi la tabella fatta per questo kit, parte per parte.', { tab: 'colori' }),
-  F('Panel lining', 'Pennarelli o liquido Tamiya?', 'metodo marker pennarelli liquido tamiya enamel meglio quale scegliere',
-    'I **pennarelli** sono più facili e sicuri: vanno bene sul kit già montato. Il **liquido Tamiya** dà linee più belle, ma va usato su **pezzi staccati** e mai sulle parti in ABS. Nella scheda **Metodo** ti dico quale ti consiglio per questo kit.', { tab: 'metodo' }),
+    'Regola semplice: **grigio sulle parti bianche**, **nero sulle parti grigie e blu**, **marrone su rosso, giallo, arancio e oro**. Se usi solo il **GM01 nero** va bene quasi ovunque: sul bianco e sul giallo fai un tratto solo, leggero. Nella scheda **Colori** trovi la tabella di questo kit, parte per parte.', { tab: 'colori' }),
+  F('Panel lining', 'Pennarelli o liquido Tamiya?', 'metodo marker pennarelli liquido tamiya enamel meglio quale scegliere gm01 punta fine',
+    'Il **GM01 a punta fine** è il più facile da controllare: va bene su ABS e su kit già montati, sempre **prima** dello spray. Il **liquido Tamiya** dà linee molto uniformi, ma vuole **pezzi staccati**, meglio con il **lucido** sotto, e mai l\'ABS. Quelli **a colata** sono veloci ma allagano più facilmente.', { tab: 'metodo' }),
   F('Panel lining', 'Il liquido Tamiya va bene sull\'ABS?', 'abs plastica tamiya enamel liquido crepa rompe snodi',
-    '**No**: il diluente degli enamel fa diventare fragile l\'ABS (di solito snodi e frame interno) e il pezzo si può crepare anche giorni dopo. Su ABS usa i **pennarelli**.', { tab: 'metodo' }),
+    '**No**: il solvente degli enamel può rendere fragile l\'ABS (di solito snodi e telaio interno) e il pezzo si può crepare anche giorni dopo. Una mano di lucido riduce il rischio ma non lo toglie. Su ABS usa il **GM01**, sulla plastica nuda.', { tab: 'metodo' }),
   F('Panel lining', 'Devo pulire il panel lining subito o quando è secco?', 'pulire subito secco asciutto asciughi aspettare bagnato togliere toglierlo eccesso quando marker gomma',
-    '**Da asciutto, ma non troppo.** Con il **pennarello** aspetta **1-2 minuti**, finché l\'inchiostro diventa opaco, poi gomma GM300 o cotton fioc. Con il **liquido Tamiya** aspetta **10-15 minuti**, poi cotton fioc appena inumidito di X-20. Se pulisci da bagnato trascini il colore e lo tiri fuori dalla linea: è proprio quello che ti succede.', { passo: 'pl-pulizia' }),
+    'Dipende. **GM01**: dopo circa un minuto, con una gomma da matita, perché poi indurisce. **A colata**: 1-2 minuti, poi gomma GM300. **Tamiya**: 15-20 minuti, poi cotton fioc appena inumidito di X-20. Sempre con passate **di traverso** alla linea.', { passo: 'pl-pulizia' }),
   F('Panel lining', 'Pulendo tolgo anche il colore dentro la linea', 'tolgo togli toglierlo toglie colore dentro linea svuota porta via pulendo marker gomma volte',
     'Succede quando il cotton fioc è **troppo bagnato** o quando passi **lungo** la linea. Strizza il cotton fioc su un foglio finché è quasi asciutto e fai passate **corte, di traverso** alla linea: la punta scivola sopra la scanalatura senza entrarci. Se svuoti una linea, ripassala: si sistema in 10 secondi.', { passo: 'pl-pulizia' }),
   F('Panel lining', 'Il pennarello è uscito dalla linea', 'sbavato sbavatura uscito fuori linea pennarello marker cancellare togliere gomma',
-    'Niente panico: aspetta un minuto che sia asciutto e passa la **gomma GM300** solo sulla sbavatura. Va bene anche un **cotton fioc asciutto a punta fine**. Funziona anche se è secco da ore.', { passo: 'pl-pulizia' }),
+    'Niente panico. Con il **GM01** prova subito una **gomma da matita morbida**. Se resta un alone, o con quelli a colata, usa la **GM300**: un po\' di liquido su un cotton fioc, scaricalo sulla carta e tampona. Solo su **plastica nuda**: sul pezzo già spruzzato la GM300 scioglie il coating.', { passo: 'pl-pulizia' }),
   F('Panel lining', 'Il marker a colata allaga tutto', 'colata allaga troppo inchiostro scende macchia goccia gm302 flow',
-    'Il pennarello a colata ha **troppo inchiostro in punta**. Prima di toccare il pezzo **scaricalo su un foglio** finché la goccia è piccola, poi tocca la linea **in un punto solo** e lascia che scorra. Sulle linee corte e sui dettagli usa un pennarello a **punta fine** (GM01 nero, GM02 grigio): li trovi in **Acquisti consigliati**.', { passo: 'pl-stesura' }),
+    'Il pennarello a colata ha **troppo inchiostro in punta**. **Scaricalo su un foglio** finché la goccia è piccola, poi tocca la linea **in un punto solo**. Se continui a trovarti male, nella scheda Metodo scegli **GM01 a punta fine**: la linea la guidi tu.', { passo: 'pl-stesura' }),
   F('Panel lining', 'Le linee sono troppo scure o finte', 'troppo scuro nero finto contrasto forte duro',
     'Il nero sul bianco è troppo forte: usa il **grigio** (GM302 o Tamiya Grey). Sul rosso e sul giallo il **marrone** è più naturale del nero. Linee meno contrastate = kit più realistico.', { tab: 'colori' }),
   F('Panel lining', 'Come faccio il panel lining sulle linee poco profonde?', 'linee poco profonde basse non tiene scorre fuori incisione',
-    'Sulle linee basse l\'inchiostro scappa: usa una **punta fine** e "disegna" la linea piano, invece di lasciarla scorrere. Se vuoi linee più profonde serve uno **scriber** (attrezzo per incidere): è un livello avanzato, non serve per iniziare.'),
+    'Prima prova il **GM01**: segui la linea con un tratto leggero. Se non basta, riaprila con lo **scriber** (il chisel): 2-3 passate leggerissime prima di qualsiasi spray, poi spugna **#800 e #1000** per togliere la bava.'),
   F('Panel lining', 'Il panel lining si toglie col top coat?', 'top coat toglie panel lining sbava spray scioglie marker',
     'Lo spray può far **sbavare i pennarelli** se la prima passata è troppo carica. Prima passata **leggerissima, quasi una nebbia**, poi aspetta 10-15 minuti: la prima mano "sigilla" e le successive sono sicure.', { passo: 'tc-passate' }),
   F('Panel lining', 'Quanto aspetto tra panel lining e top coat?', 'aspettare tempo tra panel lining top coat asciugare prima',
@@ -54,7 +62,7 @@ export const FAQ = [
   F('Pennarelli da colorare', 'I pennarelli da colorare sbavano: come li contengo?', 'sbavano sbrodolano colorare fine edge sparge macchia contenere difficile togliere ritocco pennarello colore',
     'I Fine Edge sono **vernice**, non inchiostro da linee: sono più coprenti e più "liquidi". Per contenerli: **1)** agita 30 secondi e **scarica la punta** su un foglio finché esce poco colore; **2)** copri intorno con **nastro per mascherare** (Tamiya 6 mm); **3)** fai **due mani sottili** a 10 minuti di distanza, mai una carica; **4)** non ripassare sul colore ancora bagnato: si solleva. Se sbagli, **cotton fioc appena inumidito di alcol isopropilico** solo sull\'errore.', { passo: 'pl-ritocchi' }),
   F('Pennarelli da colorare', 'Come tolgo un pennarello da colorare dalla plastica?', 'togliere rimuovere pennarello colore vernice alcol isopropilico errore sbaglio secco',
-    'Il pennarello da colorare **non** si toglie con la gomma GM300 come quello da panel lining. Usa un **cotton fioc appena inumidito di alcol isopropilico** e tampona solo l\'errore. Su plastica normale è sicuro; sui pezzi in ABS non lasciarlo a bagno. Da secco funziona lo stesso, serve solo qualche passata in più.'),
+    'Il pennarello da colorare è vernice e la gomma da matita non basta. Usa un **cotton fioc appena inumidito di alcol isopropilico** e tampona solo l\'errore. Funziona **solo su plastica nuda**: se il pezzo è già spruzzato l\'alcol rovina il coating. Sui pezzi in ABS non lasciarlo a bagno.'),
   F('Pennarelli da colorare', 'Mi conviene comprare pennarelli metallici per il Barbatos?', 'metallici oro argento barbatos ricolorare pistoni dettagli overkill vale la pena',
     '**Sì, ma solo per i dettagli piccoli.** Pistoni e cilindri del Gundam Frame in **argento GM05** fanno tantissimo effetto e richiedono 10-20 minuti. Ricolorare pezzi grandi invece è un overkill: viene a chiazze. Usa il nastro intorno e **niente opaco sopra** al metallizzato, perché lo spegne. Li trovi in **Acquisti consigliati**.'),
   F('Pennarelli da colorare', 'I metallici dopo il top coat diventano opachi', 'metallici opachi spenti top coat oro argento lucido perdono',
@@ -156,7 +164,7 @@ export function cerca(testo, k, metodo, contesto = '') {
   const steps = k ? passi(k, metodo) : [];
   const ris = [];
   for (const f of FAQ) ris.push({ tipo: 'faq', f, p: punteggio(d, f.q, 3) + punteggio(d, f.k, 2) + punteggio(d0, f.q, 1) + punteggio(dc, f.q + ' ' + f.k, .6) });
-  for (const s of steps) ris.push({ tipo: 'passo', s, p: punteggio(d, s.titolo, 2.5) + punteggio(d, s.testo, .8) });
+  for (const s of steps) ris.push({ tipo: 'passo', s, p: punteggio(d, s.titolo, 2.5) + punteggio(d, [s.testo, ...s.come, ...s.errori.flat()].join(' '), .8) });
   for (const a of ANTIPANICO.filter(a => !metodo || a.per.includes(metodo))) ris.push({ tipo: 'panico', a, p: punteggio(d, a.titolo, 2.5) + punteggio(d, a.soluzione, .8) });
   return ris.filter(r => r.p >= 3).sort((a, b) => b.p - a.p).slice(0, 4);
 }

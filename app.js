@@ -1,7 +1,7 @@
 // Barbatos Atelier — interfaccia. JavaScript semplice, nessuna libreria.
 import { CLOUD, esci, statoRete, sincronizzaOra } from './cloud.js';
 import { daCatalogo, TIPICA } from './catalogo.js';
-import { COLORI, PRODOTTI, CASA, METODI, FASI, ANTIPANICO, FIGURE, consiglia, passi, giaMontato, FASI_OPZIONALI, saltate, statiDelKit } from './guida.js';
+import { COLORI, PRODOTTI, CASA, METODI, FASI, ANTIPANICO, FIGURE, REGOLE, consiglia, passi, fasiDi, daMontare, lineaPer, notaParte, FASI_OPZIONALI, opzioniDi, saltate, statiDelKit } from './guida.js';
 import { icoSez, icoProdotto, iconaProdotto, icoOggetto, icoOggettoCol } from './icone.js';
 import { aggiornaMenu } from './menu.js';
 import { FAQ, CATEGORIE, cerca as cercaGuida, spezza } from './chiedi.js';
@@ -16,8 +16,12 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 const eur = n => (+n || 0).toLocaleString('it-IT', { style: 'currency', currency: 'EUR' });
 const money = (n, v) => v === 'EUR' ? eur(n) : `${(+n).toLocaleString('it-IT')} ${v === 'JPY' ? '¥' : esc(v)}`;
 const dataIt = d => d ? new Date(d + 'T12:00').toLocaleDateString('it-IT', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
-const APP_VER = '0.14.7';
+const APP_VER = '0.15.0';
 const NOVITA = [
+  'Guida rifatta: ora le linee si fanno sui pezzi staccati, prima del montaggio, con istruzioni numerate ed errori comuni in ogni step.',
+  'Con il Tamiya c\'è la fase del lucido prima, con un giorno di attesa. Con il GM01 invece le linee vanno prima di ogni spray.',
+  'Nuovo metodo GM01 a punta fine, consigliato sui kit in ABS e su quelli già montati.',
+  'Nuova fase Chisel (facoltativa) e tabella che dice quale lima o spugna usare per ogni sbavatura.',
   'Scontrini del negozio: se c\'è solo il totale, scrivi cosa hai comprato e l\'app capisce da sola kit e materiali e divide il totale (stima che puoi correggere).',
   'Pennarelli scritti a mano: prendono icona e colore anche se la categoria era generica.',
   'Pulsanti sistemati: nella scheda del kit, in Spese, Consigliati e Colori un riquadro invisibile li copriva e non rispondevano.',
@@ -117,9 +121,11 @@ const ordineDi = k => DB.ordini.find(o => o.id === k.ordine_id);
 const prezzoKit = k => { const r = DB.righe.find(r => r.kit_id === k.id); return r ? r.totale_eur / (r.qta || 1) : null; };
 const norm = s => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
 const prodotto = cod => DB.prodotti.find(p => norm(p.codice) === norm(cod)) || DB.prodotti.find(p => p.id === 'p-' + String(cod).toLowerCase().replace(/[^a-z0-9]+/g, '-'));
+// Il tuo prodotto che corrisponde a una voce della guida: per codice, altrimenti riconosciuto dal nome (prima quelli non finiti)
+const prodottoDi = P => (P?.dentro && prodotto(P.dentro)) || (P?.trova && DB.prodotti.filter(p => P.trova.test(`${p.codice || ''} ${p.nome || ''}`)).sort((a, b) => (a.livello === 'finito') - (b.livello === 'finito'))[0]) || null;
 function possesso(chiave) {
   const P = PRODOTTI[chiave]; if (!P) return { nome: chiave, ok: false };
-  const p = P.dentro && prodotto(P.dentro);
+  const p = prodottoDi(P);
   const finito = p && p.livello === 'finito';
   return { nome: P.nome, ok: !!p && !finito, finito, compra: P.compra || (finito ? 'Segnato come finito: da ricomprare.' : ''), arrivo: p && inArrivo(p) };
 }
@@ -472,26 +478,26 @@ function viewGuida(id) {
   const tabs = [['metodo', '01', 'Metodo'], ['colori', '02', 'Colori'], ['step', '03', 'Step'], ['panico', '04', 'Anti-panico']];
   let body = '';
   if (TAB === 'metodo') {
-    body = `${sceltaFasi(k)}<p class="lead">${giaMontato(k) ? 'Il kit è <b>già montato</b>.' : 'Il kit è <b>ancora da montare</b>.'} Come vuoi ripassare le linee incise (il "panel lining")?</p>
+    body = `${sceltaFasi(k)}<p class="lead">${daMontare(k) ? 'Le linee si fanno <b>sui pezzi staccati</b>, prima di montare.' : 'Il kit è <b>già montato</b>.'} Come vuoi ripassare le linee incise (il "panel lining")?</p>
     <div class="metodi">${Object.entries(METODI).map(([id, m]) => `<button class="metodo brk ${metodo === id ? 'on' : ''}" data-metodo="${id}">
       ${cons.metodo === id ? '<span class="rec">CONSIGLIATO</span>' : ''}<div class="ico">${m.icona}</div><b>${m.nome}</b><span class="muted">${m.sigla}</span>
       <p>${esc(m.breve)}</p><ul class="pro">${m.pro.map(x => `<li>${esc(x)}</li>`).join('')}</ul><ul class="contro">${m.contro.map(x => `<li>${esc(x)}</li>`).join('')}</ul></button>`).join('')}</div>
-    <div class="note ${cons.metodo === 'marker' ? 'ipotesi' : ''}"><b>Perché te lo consiglio:</b> ${esc(cons.motivo)}</div>
-    <h2>Cosa ti serve per questo metodo</h2><div class="chips">${[...new Set(tutti.filter(p => p.fase === 'panel').flatMap(p => p.attrezzi).concat(metodo === 'marker' ? ['GM302', 'GM303', 'GM300'] : ['87133', '87131', 'X-20', 'ST-01']))].map(chip).join('')}</div>
+    <div class="note ${cons.metodo !== 'tamiya' ? 'ipotesi' : ''}"><b>Perché te lo consiglio:</b> ${esc(cons.motivo)}</div>
+    <h2>Cosa ti serve per questo metodo</h2><div class="chips">${[...new Set(tutti.filter(p => ['incisione', 'lucido', 'panel'].includes(p.fase)).flatMap(p => p.attrezzi).concat({ fine: ['GM01', 'GM300'], marker: ['GM302', 'GM303', 'GM300'], tamiya: ['87133', '87131', 'X-20', 'ST-01'] }[metodo]))].map(chip).join('')}</div>
     ${consigliKit(k)}
     <div class="row" style="margin-top:22px"><button class="btn pri" data-tab="colori">Avanti: i colori →</button></div>`;
   } else if (TAB === 'colori') {
     const { parti, fonte } = fonteColori(k), scelti = new Set(parti.map(p => p.colore));
     body = `${saltate(k).has('panel') ? '<div class="note">Su questo kit hai scelto di <b>non fare il panel lining</b>: la tabella resta qui se cambi idea (scheda Metodo).</div>' : ''}<p class="lead">Per ogni parte dell'armatura, il colore con cui ripassare le linee usando <b>${esc(METODI[metodo].nome.toLowerCase())}</b>.</p>
     <div class="note ${fonte === 'tipica' ? 'ipotesi' : ''}">${FONTE_TXT[fonte]}</div>
-    <div class="ctab">${parti.map((p, n) => { const c = COLORI[p.colore] || COLORI.grigio; const cod = metodo === 'marker' ? c.marker : c.tamiya;
-      const lineHex = cod ? { '87131': '#151515', '87133': '#5b5d61', '87140': '#4a2c1c', '87209': '#8a4b1f', GM301: '#151515', GM302: '#5b5d61', GM303: '#4a2c1c', GM311: '#1d2f6b', GM312: '#b35a17', GM313: '#4f4a30' }[cod] : null;
+    <div class="ctab">${parti.map((p, n) => { const c = COLORI[p.colore] || COLORI.grigio; const cod = lineaPer(p, metodo);
+      const lineHex = cod ? { '87131': '#151515', '87133': '#5b5d61', '87140': '#4a2c1c', '87209': '#8a4b1f', GM01: '#151515', GM301: '#151515', GM302: '#5b5d61', GM303: '#4a2c1c', GM311: '#1d2f6b', GM312: '#b35a17', GM313: '#4f4a30' }[cod] : null;
       return `<div class="crow brk" style="--i:${n}">
         <div class="sw" style="--c:${c.hex}"><svg viewBox="0 0 60 40"><rect x="1" y="1" width="58" height="38" rx="4" fill="var(--c)"/>${lineHex ? `<path d="M8 14 H34 V30 M34 22 H52" stroke="${lineHex}" stroke-width="1.6" fill="none" class="pl"/>` : ''}</svg></div>
-        <div><b>${esc(p.parte)}</b><div class="muted small">${esc(c.nome)} · ${esc(p.nota || c.perche)}</div></div>
+        <div><b>${esc(p.parte)}</b><div class="muted small">${esc(c.nome)} · ${esc(metodo === 'fine' && cod && c.fineMeglio && !p.nota ? 'Il nero qui stacca molto: un tratto solo, leggero.' : notaParte(p))}</div></div>
         <div class="arrow">→</div>
         <div>${cod ? chip(cod) : `<span class="chip skip">— Salta, nessun panel lining</span>`}
-          ${metodo === 'marker' && !c.marker && c.tamiya ? `<div class="muted small">Alternativa: Tamiya ${esc(PRODOTTI[c.tamiya].nome.replace('Tamiya Panel Line ', ''))} con la penna DSPIAE, solo su pezzi staccati.</div>` : ''}</div></div>`; }).join('')}</div>
+          ${metodo === 'fine' && cod && c.fineMeglio ? `<div class="muted small">Più morbido, se un giorno lo compri: ${c.fineMeglio === 'GM02' ? 'GM02 grigio' : 'GM03 marrone'}, sempre a punta fine.</div>` : ''}</div></div>`; }).join('')}</div>
     <details class="mini cpick" ${fonte === 'tipica' ? 'open' : ''}><summary>${fonte === 'tipica' ? 'Scegli i colori del tuo kit' : 'I colori non corrispondono al tuo kit? Correggili'}</summary>
       <p class="muted small">Tocca i colori che vedi sui runner (o sulla foto della scatola), poi salva. La tabella e la lista della spesa si aggiornano da sole.</p>
       <div class="cpk">${Object.entries(COLORI).map(([key, c]) => `<button type="button" class="cpc ${scelti.has(key) ? 'on' : ''}" data-cpk="${key}" aria-pressed="${scelti.has(key)}" style="--c:${c.hex}"><i></i>${esc(c.nome)}</button>`).join('')}</div>
@@ -499,15 +505,16 @@ function viewGuida(id) {
     <div class="note">Legenda: <span class="chip ok">✓</span> ce l'hai, <span class="chip wait">◷</span> ce l'hai ma è in arrivo, <span class="chip no">✕</span> ti manca (passa sopra col mouse per il consiglio), <span class="chip casa">⌂</span> cosa di casa.</div>
     <div class="row" style="margin-top:22px"><button class="btn pri" data-tab="step">Avanti: gli step →</button></div>`;
   } else if (TAB === 'step') {
-    const fasi = FASI.filter(f => tutti.some(p => p.fase === f.id));
+    const fasi = fasiDi(k, metodo);
     if (!tutti.length) body = `<div class="empty">Su questo kit hai scelto di non fare altre fasi: per l'app è <b>finito</b>. Puoi cambiare idea nella scheda <button class="linkbtn" data-tab="metodo">Metodo</button>.</div>`;
     else body = `<div class="note">Legenda: <span class="chip ok">✓</span> ce l'hai, <span class="chip wait">◷</span> in arrivo, <span class="chip no">✕</span> ti manca, <span class="chip casa">⌂</span> cosa che hai in casa.</div><p class="lead">Spunta ogni step quando lo finisci. Quando completi una fase, aggiorno da solo lo stato del kit nell'Hangar.</p>
+    ${tutti.some(p => p.fase === 'panel') ? `<div class="note"><b>La regola da ricordare:</b> ${esc(REGOLE[metodo])}</div>` : ''}
     ${fasi.map((f, fi) => { const ps = tutti.filter(p => p.fase === f.id), d = ps.filter(p => fatti.has(p.id)).length, open = d < ps.length;
       return `<details class="fase brk ${d === ps.length ? 'compl' : ''}" ${open && fasi.slice(0, fi).every(ff => tutti.filter(p => p.fase === ff.id).every(p => fatti.has(p.id))) ? 'open' : ''}>
       <summary><span class="fn">${String(fi + 1).padStart(2, '0')}</span><b>${esc(f.nome)}</b><span class="fb"><i style="width:${d / ps.length * 100}%"></i></span><span class="muted">${d}/${ps.length}</span></summary>
       <div class="occorrente"><span class="k">Per questa fase prepara</span><div class="chips">${[...new Set(ps.flatMap(p => p.attrezzi))].map(chip).join('')}${[...new Set(ps.flatMap(p => p.casa))].map(casaChip).join('')}</div></div>
       <ol>${ps.map(p => `<li class="pstep ${fatti.has(p.id) ? 'done' : ''}"><button class="chk" data-passo="${p.id}" aria-label="Segna come fatto">${fatti.has(p.id) ? '✓' : ''}</button>
-        <div><b>${esc(p.titolo)}</b>${p.tempo ? `<span class="tempo">⏱ ${esc(p.tempo)}</span>` : ''}<p>${esc(p.testo)}</p>${p.attrezzi.length || p.casa.length ? `<div class="chips">${p.attrezzi.map(chip).join('')}${p.casa.map(casaChip).join('')}</div>` : ''}</div></li>`).join('')}</ol></details>`; }).join('')}`;
+        <div><b>${esc(p.titolo)}</b>${p.tempo ? `<span class="tempo">⏱ ${esc(p.tempo)}</span>` : ''}<p>${esc(p.testo)}</p>${dettagliPasso(p)}${p.attrezzi.length || p.casa.length ? `<div class="chips">${p.attrezzi.map(chip).join('')}${p.casa.map(casaChip).join('')}</div>` : ''}</div></li>`).join('')}</ol></details>`; }).join('')}`;
   } else {
     const lista = ANTIPANICO.filter(a => a.per.includes(metodo));
     body = `<p class="lead">Qualcosa è andato storto? Respira: quasi tutto si sistema. Clicca il problema.</p>
@@ -516,11 +523,18 @@ function viewGuida(id) {
   return head(ring) + `<button class="askfab" data-chiedikit="${esc(k.id)}" aria-label="Chiedi alla guida">${icoSez('aiuto', 22)}<span>Chiedi</span></button><nav class="tabs">${tabs.map(([id, n, l]) => `<button class="${TAB === id ? 'on' : ''}" data-tab="${id}"><span>${n}</span>${l}</button>`).join('')}</nav><div class="tabbody">${body}</div>`;
 }
 
+// Istruzioni numerate, tabella degli attrezzi ed errori comuni di uno step
+function dettagliPasso(p) {
+  return `${p.come.length ? `<ol class="pcome">${p.come.map(x => `<li>${esc(x)}</li>`).join('')}</ol>` : ''}
+    ${p.tabella ? `<div class="ptab">${p.tabella.map(([vedi, usa, come]) => `<div><b>${esc(vedi)}</b><span>${esc(usa)}</span><small>${esc(come)}</small></div>`).join('')}</div>` : ''}
+    ${p.errori.length ? `<details class="perr"><summary>Errori comuni e rimedi (${p.errori.length})</summary>${p.errori.map(([e, r]) => `<div><b>${esc(e)}</b><p>${esc(r)}</p></div>`).join('')}</details>` : ''}`;
+}
+
 // Quali fasi fare su questo kit (puoi togliere panel lining, decal e top coat)
 function sceltaFasi(k) {
   if (k.tipo === 'figure') return '';
-  const s = saltate(k);
-  return `<div class="fasisel"><div class="code">COSA VUOI FARE SU QUESTO KIT</div><div class="fsg">${FASI_OPZIONALI.map(f => { const on = !s.has(f.id);
+  const s = saltate(k), metodo = k.guida?.metodo || consiglia(k).metodo;
+  return `<div class="fasisel"><div class="code">COSA VUOI FARE SU QUESTO KIT</div><div class="fsg">${opzioniDi(k, metodo).map(f => { const on = !s.has(f.id);
     return `<button class="fsel ${on ? 'on' : ''}" data-salta="${f.id}" data-kid="${esc(k.id)}" role="switch" aria-checked="${on}"><span class="fchk">${on ? '✓' : ''}</span><span><b>${f.nome}</b><small>${f.desc}</small></span></button>`; }).join('')}</div>
     <p class="muted small">Togli le fasi che non vuoi fare: avanzamento, Home e lista della spesa si adattano da soli.</p></div>`;
 }
@@ -531,9 +545,11 @@ async function salvaGuida(k, guida, forza = false) {
   // Stato automatico: decide l'ultima fase completata, in ordine (solo se hai spuntato almeno uno step o cambiato le fasi)
   let stato = k.stato;
   if (k.stato !== 'in_arrivo' && (fatti.size || forza)) {
-    let ultimo = giaMontato(k) ? 'montato' : fatti.size ? 'in_montaggio' : k.stato;
-    for (const f of FASI) { const ps = tutti.filter(p => p.fase === f.id); if (!ps.length) continue; if (ps.every(p => fatti.has(p.id))) ultimo = f.stato; else break; }
+    let ultimo = !daMontare(kk) ? 'montato' : fatti.size ? 'in_montaggio' : k.stato;
+    for (const f of fasiDi(kk, metodo)) { const ps = tutti.filter(p => p.fase === f.id); if (!ps.length) continue; if (ps.every(p => fatti.has(p.id))) ultimo = f.stato; else break; }
     stato = finito ? 'top_coat' : ultimo;
+    // Spuntare uno step non fa mai tornare indietro uno stato che avevi scelto a mano
+    if (guida.fatti.length > (k.guida?.fatti || []).length && statoIdx(stato) < statoIdx(prima)) stato = prima;
   }
   await api('kit/' + k.id, { method: 'PATCH', body: { guida, ...(stato !== prima ? { stato } : {}) } });
   await reload();
@@ -590,7 +606,7 @@ function fabbisogno(kits) {
     }
     // i colori della tabella servono finché il panel lining non è finito
     if (passi(k, metodo).some(p => p.fase === 'panel' && !fatti.has(p.id)))
-      for (const parte of (fonteColori(k).fonte === 'tipica' ? [] : partiDi(k))) { const c = COLORI[parte.colore] || COLORI.grigio, cod = metodo === 'marker' ? c.marker : c.tamiya; if (!cod) continue;
+      for (const parte of (fonteColori(k).fonte === 'tipica' ? [] : partiDi(k))) { const cod = lineaPer(parte, metodo); if (!cod) continue;
         if (!mappa.has(cod)) mappa.set(cod, { chiave: cod, usi: [] });
         mappa.get(cod).usi.push({ kit: k.nome, kid: k.id, step: parte.parte, fase: 'Panel lining (' + parte.parte.toLowerCase() + ')' }); }
   }
@@ -603,7 +619,7 @@ function viewSpesa() {
   const f = fabbisogno(kits);
   const manca = f.filter(x => !x.ok), arrivo = f.filter(x => x.ok && x.arrivo);
   const usati = new Set(f.map(x => PRODOTTI[x.chiave]?.dentro).filter(Boolean).map(norm));
-  const finendo = DB.prodotti.filter(p => ['basso', 'finito'].includes(p.livello) && !manca.some(m => norm(PRODOTTI[m.chiave]?.dentro) === norm(p.codice)));
+  const finendo = DB.prodotti.filter(p => ['basso', 'finito'].includes(p.livello) && !manca.some(m => prodottoDi(PRODOTTI[m.chiave])?.id === p.id));
   const voci = DB.lista || [];
   const usiTxt = x => { const perKit = {}; x.usi.forEach(u => (perKit[u.kit] ||= new Set()).add(u.fase)); return Object.entries(perKit).map(([k, fs]) => `${k}: ${[...fs].join(', ')}`).join(' · '); };
   const riga = (x, extra = '') => `<div class="sitem brk"><div><b>${esc(x.nome)}</b><div class="muted small">${extra}</div></div>
@@ -1676,7 +1692,7 @@ function rispostaHtml(r, k, metodo) {
   const vai = (passo, tab, testo) => passo && ids.has(passo) ? `<a class="vai" href="#/guida/${esc(k.id)}/step/${esc(passo)}">Vai allo step: <b>${esc(testo)}</b><span>→</span></a>`
     : tab ? `<a class="vai" href="#/guida/${esc(k.id)}/${tab}">Apri la scheda <b>${{ colori: 'Colori', metodo: 'Metodo', panico: 'Anti-panico', step: 'Step' }[tab]}</b><span>→</span></a>` : '';
   if (r.tipo === 'faq') { const p = r.f.passo && passi(k, metodo).find(x => x.id === r.f.passo); return `${md(r.f.a)}${vai(r.f.passo, r.f.tab || (r.f.passo ? 'step' : ''), p?.titolo || '')}`; }
-  if (r.tipo === 'passo') return `<b>${esc(r.s.titolo)}</b><br>${esc(r.s.testo)}${vai(r.s.id, 'step', r.s.titolo)}`;
+  if (r.tipo === 'passo') return `<b>${esc(r.s.titolo)}</b><br>${esc([r.s.testo, ...r.s.come].join(' '))}${vai(r.s.id, 'step', r.s.titolo)}`;
   return `<b>${esc(r.a.titolo)}</b><br>${esc(r.a.soluzione)}${vai(null, 'panico')}`;
 }
 // Risposte "calcolate" sui tuoi dati: colori del kit, cosa comprare, a che punto sei, quanto hai speso
@@ -1687,7 +1703,7 @@ function intenti(testo, k) {
     const RADICI = { bianco: 'bianc', grigio: 'grig', antracite: 'antracit|grigio scur', nero: 'ner[oeai]\\b', rosso: 'ross', blu: 'blu', giallo: 'giall', oro: 'or[oi]\\b|dorat', oliva: 'oliv', trasparente: 'traspar' };
     const chiave = Object.keys(RADICI).sort((a, b) => b.length - a.length).find(c => new RegExp('\\b(' + RADICI[c] + ')').test(t));
     const parti = chiave ? partiDi(k).filter(p => p.colore === chiave) : [];
-    if (parti.length) { const c = COLORI[chiave], cod = metodo === 'marker' ? c.marker : c.tamiya, s = cod && possesso(cod);
+    if (parti.length) { const c = COLORI[chiave], cod = lineaPer(parti[0], metodo), s = cod && possesso(cod);
       out.push(`Sul <b>${esc(k.nome)}</b>, per le parti <b>${esc(PLUR[chiave])}</b> (${parti.map(p => esc(p.parte.toLowerCase())).join(', ')}): ${cod ? `<b>${esc(s.nome)}</b> ${s.ok ? '✓ ce l\'hai' : '✕ ti manca'}.` : 'niente panel lining, si vedrebbe poco.'} ${esc(c.perche)}<a class="vai" href="#/guida/${esc(k.id)}/colori">Apri la tabella <b>Colori</b><span>→</span></a>`); }
   }
   if (/(compra|acquist|prendere|manca|mancano|mi serv|dovrei avere|attrezz)/.test(t) && /(cosa|che|quali|quale|serv|manca)/.test(t)) {
@@ -2099,7 +2115,7 @@ document.addEventListener('click', async e => {
     else if ('esporta' in t.dataset) { e.preventDefault(); const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(new Blob([JSON.stringify(DB, null, 2)], { type: 'application/json' })), download: 'atelier.json' }); a.click(); }
     else if (t.dataset.spesakit) { SPESA_KIT = t.dataset.spesakit; render(false); }
     else if (t.dataset.comprato) {
-      const P = PRODOTTI[t.dataset.comprato], esiste = P.dentro && prodotto(P.dentro);
+      const P = PRODOTTI[t.dataset.comprato], esiste = prodottoDi(P);
       if (esiste) await api('prodotti/' + esiste.id, { method: 'PATCH', body: { livello: 'pieno' } });
       else await api('prodotti', { method: 'POST', body: { nome: P.nome, codice: P.dentro || '', categoria: /marker/i.test(P.nome) ? 'Panel liner' : 'Altro', note: 'Comprato dalla lista della spesa' } });
       await reload(); render(false); toast('Aggiunto al magazzino');
