@@ -1345,3 +1345,15 @@ body:not([data-vista="home"]) main#app { padding-bottom: calc(120px + env(safe-a
 .back { padding: 10px 14px 10px 0; margin-bottom: 4px; }     /* "indietro" più facile da prendere col dito */
 .ck-kit a { display: inline-block; padding-top: 6px; padding-bottom: 6px; }
 div.imp-riga { cursor: default; }
+
+/* Step della guida: istruzioni numerate, tabella degli attrezzi, errori comuni */
+.fase ol.pcome { list-style: decimal; margin: 8px 0 0; padding: 0 0 0 20px; font-size: 14px; color: var(--ink2); }
+.pcome li { padding: 2px 0 2px 4px; } .pcome li::marker { color: var(--muted); font-family: var(--mono); font-size: 12px; }
+.ptab { display: grid; gap: 1px; margin: 10px 0 0; background: var(--line); border: 1px solid var(--line); font-size: 14px; }
+.ptab > div { display: grid; grid-template-columns: 1fr 1fr 1.5fr; gap: 14px; padding: 9px 12px; background: var(--bg2); }
+.ptab span { color: var(--ink); } .ptab b { font-weight: 600; } .ptab small { color: var(--ink2); font-size: 13px; }
+.perr { margin: 10px 0 0; border-left: 2px solid var(--warn); padding-left: 12px; font-size: 14px; }
+.perr > summary { cursor: pointer; padding: 8px 0; color: var(--ink2); } .perr > div { padding: 4px 0 8px; }
+.pstep .perr b { font-weight: 600; } .pstep .perr p { margin-top: 2px; }
+.pstep.done .perr b, .pstep.done .ptab b { text-decoration: none; } .pstep.done .pcome, .pstep.done .ptab span, .pstep.done .ptab small { color: var(--muted); }
+@media (max-width: 720px) { .ptab > div { grid-template-columns: 1fr; gap: 2px; } }

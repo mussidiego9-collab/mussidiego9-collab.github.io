@@ -20,7 +20,7 @@ export const CONSIGLIATI = [
   {
     id: 'gm01', nome: 'Gundam Marker GM01 nero, punta fine per panel lining', codice: 'GM01', ico: 'marker', col: '#161616', prezzo: 3.5, priorita: 'essenziale',
     perche: 'È un pennarello da linee, non da colorare: inchiostro sottile che entra nella linea e non copre. Con la punta fine controlli dove va, quindi sbava molto meno di quelli a colata. Il nero serve sulle parti grigie, grigio scuro e blu, dove il tuo set a colata non ha il nero.',
-    ha: db => haProdotto(db, t => /\bgm01\b|gm-01|gm301/.test(t)),
+    ha: db => haProdotto(db, t => /\bgm-?0?1\b|\bg-?250\b|gm301/.test(t)),
     per: (k, partiDi) => { if (!attivo(k) || !panelDaFare(k)) return null; const c = colori(k, partiDi); const n = ['grigio', 'antracite', 'blu'].filter(x => c.has(x));
       return n.length ? `Ha parti ${n.map(x => ({ grigio: 'grigie', antracite: 'grigio scuro', blu: 'blu' })[x]).join(', ')}: lì il grigio non si vede, serve il nero.` : null; },
   },
@@ -58,7 +58,7 @@ export const CONSIGLIATI = [
   },
   {
     id: 'cotton', nome: 'Cotton fioc a punta fine', codice: 'cotton swab', ico: 'cotton', prezzo: 4, priorita: 'essenziale',
-    perche: 'Con la punta stretta pulisci solo vicino alla linea. Asciutti per il pennarello, appena inumiditi di X-20 per il liquido Tamiya. Uno pulito ogni pochi pezzi, altrimenti spalmi lo sporco.',
+    perche: 'Con la punta stretta pulisci solo vicino alla linea. Con un po\' di liquido della GM300 per il pennarello, appena inumiditi di X-20 per il liquido Tamiya. Uno pulito ogni pochi pezzi, altrimenti spalmi lo sporco.',
     ha: db => haProdotto(db, t => /cotton|st-01|st01/.test(t)),
     per: k => attivo(k) && panelDaFare(k) ? 'Per pulire il panel lining in eccesso.' : null,
   },

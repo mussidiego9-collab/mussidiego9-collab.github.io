@@ -5,7 +5,7 @@
 // colore = una chiave di COLORI in guida.js.
 
 const P = (parte, colore, nota) => (nota ? { parte, colore, nota } : { parte, colore });
-const VERNICIATO = 'Parti già verniciate in fabbrica: solo marker con un tocco leggero, niente liquidi e niente strofinare.';
+const VERNICIATO = 'Parti già verniciate in fabbrica: salta, pennarelli e liquidi possono sciogliere la vernice.';
 
 export const CATALOGO = [
   { id: 'barbatos', cerca: /barbatos/i, serie: 'Iron-Blooded Orphans', parti: [
