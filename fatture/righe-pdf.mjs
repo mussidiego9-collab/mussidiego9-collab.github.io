@@ -21,3 +21,12 @@ export function itemsToLines(items) {
     return out.replace(/\s+$/, '');
   });
 }
+
+// Gli stessi pezzi di testo con la loro posizione (y verso il basso, come nell'OCR): servono ai lettori
+// che ragionano per colonne, dove i nomi vanno a capo e i codici non sono allineati alla riga del prezzo.
+export function itemsToPezzi(items) {
+  return items.filter(it => it.str && it.str.trim() !== '').map(it => {
+    const h = Math.abs(it.transform[3]) || 8, y = -it.transform[5];
+    return { t: it.str.trim(), x0: it.transform[4], x1: it.transform[4] + (it.width || 0), y0: y - h, y1: y };
+  });
+}

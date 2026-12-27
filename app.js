@@ -16,8 +16,9 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 const eur = n => (+n || 0).toLocaleString('it-IT', { style: 'currency', currency: 'EUR' });
 const money = (n, v) => v === 'EUR' ? eur(n) : `${(+n).toLocaleString('it-IT')} ${v === 'JPY' ? '¥' : esc(v)}`;
 const dataIt = d => d ? new Date(d + 'T12:00').toLocaleDateString('it-IT', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
-const APP_VER = '0.15.0';
+const APP_VER = '0.15.1';
 const NOVITA = [
+  'Fatture Japanworld (e di tanti altri negozi italiani con lo stesso modulo): ora l\'app legge da sola negozio, kit e totale, con i prezzi IVA inclusa. Funziona anche con la foto della fattura.',
   'Guida rifatta: ora le linee si fanno sui pezzi staccati, prima del montaggio, con istruzioni numerate ed errori comuni in ogni step.',
   'Con il Tamiya c\'è la fase del lucido prima, con un giorno di attesa. Con il GM01 invece le linee vanno prima di ogni spray.',
   'Nuovo metodo GM01 a punta fine, consigliato sui kit in ABS e su quelli già montati.',
