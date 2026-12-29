@@ -90,6 +90,7 @@ const NEGOZI = [
   { id: 'zeonmarket', nome: 'Zeonmarket', re: /zeon ?market|d-tradingsource/i },
   { id: 'gundamaker', nome: 'Gundamaker', re: /gundamaker/i },
   { id: 'zenmarket', nome: 'Zenmarket', re: /zengroup|zenmarket/i },
+  { id: 'japanworld', nome: 'Japanworld', re: /japan ?world/i, lettore: 'prestashop' },
   { id: 'metalife', nome: 'MetaLife', re: /metalife/i, lettore: 'ecommerce' },
 ];
 export function riconosciNegozio(testo, nomeFile = '') {
@@ -243,7 +244,7 @@ export function ecommerce({ righe, testo, doc, oggi }) {
   out.spedizione = importo(/^(shipping|spedizione|spese di spedizione|delivery)\b/i) || 0;
   out.sconti = Math.abs(importo(/^(discount|sconto|coupon|promo)/i) || 0);
   out.dazi_tasse = /including|incl\.|inclus/i.test(righe.find(l => /^(taxes?|tasse|iva|vat)\b/i.test(l)) || 'including') ? 0 : (importo(/^(taxes?|tasse|duties|dazi)\b/i) || 0);
-  out.totale = importo(/^(total[e]?|grand total|importo totale|totale ordine)\b(?!\s*(products|prodotti|parziale))/i);
+  out.totale = importo(/^(total[e]?|grand total|importo totale|totale ordine)\b(?!\s*(products|prodotti|parziale|tasse|tax|iva|\(?[^)]*e(?:s|x)cl))/i);
   out.totale_prodotti = importo(/^(sub-?total[e]?|subtotale|totale parziale|totale prodotti|total products)\b/i);
   return out;
 }
@@ -346,12 +347,101 @@ function articoliDaTesto(righe) {
   return out.filter(r => r.descrizione && !RIGA_TOTALI.test(r.descrizione));
 }
 
+// Fatture PrestaShop: Japanworld e moltissimi negozi italiani usano lo stesso modulo.
+//   Riferimento | Prodotto | Aliquota tassa | Prezzo unitario (tasse escluse) | Quant. | Totale (tasse escluse)
+// Nomi e codici vanno a capo dentro la cella, quindi si legge per posizione e non riga per riga.
+// I prezzi sono senza IVA: li riporto a prezzi IVA inclusa, cioè quello che si è pagato davvero.
+const IMPORTO = String.raw`(?:€\s?-?\d[\d.,]*|-?\d[\d.,]*\s?€)`;
+function prestashop({ testo, doc }) {
+  const out = { valuta: 'EUR', righe: [], avvisi: [] };
+  const reVoce = new RegExp(String.raw`(\d{1,2}(?:[.,]\d+)?)\s?%\s+(${IMPORTO}(?:\s+${IMPORTO})*)\s+(\d{1,3})\s+(${IMPORTO})\s*$`);
+  const voci = [];
+  for (const p of doc.pagine || []) {
+    const pezzi = p.pezzi || p.parole;
+    if (!pezzi) continue;
+    const linee = lineeDaPezzi(pezzi);
+    const rif = pezzi.find(w => /^(riferimento|reference)$/i.test(w.t) && linee.some(l => l.ws.includes(w) && /prodotto|product/i.test(l.testo)));
+    if (!rif) continue;
+    const finoA = linee.find(l => l.y > rif.y1 && /dettaglio\s+(?:tasse|aliquota)|tax detail|totale prodotti|total products/i.test(l.testo))?.y ?? Infinity;
+    const righeVoci = linee.filter(l => l.y > rif.y1 && l.y < finoA).map(l => ({ ...l, m: l.testo.match(reVoce) }));
+    const ancore = righeVoci.filter(l => l.m);
+    const xNome = p.pezzi ? 0 : inizioColonnaNome(righeVoci, rif.x1);
+    ancore.forEach((a, i) => {
+      const xIva = a.ws.find(w => w.x0 > rif.x1 && /^\d{1,2}(?:[.,]\d+)?\s?%?$/.test(w.t) && /^\s*%|^\d{1,2}(?:[.,]\d+)?\s?%/.test(a.ws.slice(a.ws.indexOf(w)).map(x => x.t).join(' ')))?.x0 ?? Infinity;
+      const yFine = ancore[i + 1]?.y ?? finoA;
+      const cella = righeVoci.filter(l => l.y >= a.y && l.y < yFine).flatMap(l => l.ws).filter(w => w.x1 <= xIva + 2 && /[A-Za-z0-9]/.test(w.t));
+      const inCodice = w => (w.x0 + w.x1) / 2 <= rif.x1;
+      const codice = cella.filter(inCodice).map(w => w.t).join('');
+      const descrizione = cella.filter(w => !inCodice(w) && w.x0 >= xNome).map(w => w.t).join(' ');
+      if (descrizione) voci.push({ codice: codice || null, descrizione, iva: parseNum(a.m[1]) || 0, qta: +a.m[3] || 1, importo: parseNum(a.m[4]) });
+    });
+  }
+  if (!voci.length) return out;
+
+  // i totali stanno a destra, a volte sulla stessa riga di altre tabelle: cerco l'etichetta ovunque nella riga
+  const importo = etichetta => { const m = testo.match(new RegExp(String.raw`(?:^|\s)(?:${etichetta})\s*:?\s+-?\s*(${IMPORTO})\s*$`, 'im')); return m ? parseNum(m[1]) : null; };
+  out.totale = importo('totale|total');
+  const sconti = Math.abs(importo('totale sconti|sconti|total discounts?|discounts?|buoni sconto') || 0);
+  const spedizione = importo('costi di spedizione|spese di spedizione|spedizione|shipping(?: costs?)?') || 0;
+  const tasse = importo('totale tasse|totale iva|total tax(?:es)?') || 0;
+  const nettoIva = tasse > 0 && /(?:tasse|iva)\s*\(?escl|\(tasse|tax excl/i.test(testo);
+
+  const lordo = (v, iva) => nettoIva ? r2(v * (1 + iva / 100)) : v;
+  out.righe = voci.map(v => { const totale = lordo(v.importo, v.iva); return { codice: v.codice, descrizione: v.descrizione, qta: v.qta, prezzo_unit: r2(totale / v.qta), totale }; });
+  const ivaMax = Math.max(...voci.map(v => v.iva));
+  out.spedizione = lordo(spedizione, ivaMax);
+  out.sconti = lordo(sconti, ivaMax);
+  // l'IVA arrotondata riga per riga può sballare di un centesimo: lo assorbe l'articolo più caro
+  if (nettoIva && out.totale != null) {
+    const diff = r2(out.totale - out.righe.reduce((a, r) => a + r.totale, 0) - out.spedizione + out.sconti);
+    if (diff && Math.abs(diff) <= 0.01 * (voci.length + 2)) {
+      const r = out.righe.reduce((a, b) => (b.totale > a.totale ? b : a));
+      r.totale = r2(r.totale + diff); r.prezzo_unit = r2(r.totale / r.qta);
+    }
+  }
+
+  // sotto l'intestazione "Numero fattura | Data fattura | Riferimento ordine | Data ordine" ci sono i valori
+  const righeTesto = testo.split('\n');
+  const iTestata = righeTesto.findIndex(l => /numero fattura.*(?:riferimento|data) ordine|invoice number.*order/i.test(l));
+  const valori = iTestata >= 0 ? righeTesto[iTestata + 1] || '' : '';
+  const fattura = (testo.match(/#\s?([A-Z]{1,4}\d{3,})/) || [])[1] || null;
+  const ordine = (valori.match(/\b([A-Z]{9})\b/) || [])[1] || null;
+  out.numero = ordine || fattura;
+  out.data = trovaData((valori.match(/\d{1,2}[\/.-]\d{1,2}[\/.-]20\d\d/g) || []).pop() || testo).data;
+  out.note = [fattura && ordine ? `Fattura #${fattura}.` : '', nettoIva ? 'Prezzi IVA inclusa.' : ''].filter(Boolean).join(' ');
+  return out;
+}
+
+// Nelle foto l'OCR "legge" scritte finte sopra le miniature dei prodotti, a sinistra dei nomi. Le righe del nome
+// iniziano tutte alla stessa x: è quella più ripetuta, e ciò che sta più a sinistra si scarta.
+function inizioColonnaNome(linee, xDopoCodice) {
+  const parole = linee.flatMap(l => l.ws).filter(w => (w.x0 + w.x1) / 2 > xDopoCodice && /[A-Za-z]{2,}/.test(w.t));
+  const toll = w => (w.y1 - w.y0) * 0.35;
+  let x = 0, voti = 1;
+  for (const w of parole) { const n = parole.filter(v => Math.abs(v.x0 - w.x0) <= toll(w)).length; if (n > voti || (n === voti && n > 1 && w.x0 < x)) { voti = n; x = w.x0 - 2 * toll(w); } }
+  return x;
+}
+
+// Raggruppa parole/pezzi in righe usando la posizione, dall'alto in basso e da sinistra a destra.
+function lineeDaPezzi(pezzi) {
+  const linee = [];
+  for (const w of [...pezzi].sort((a, b) => (a.y0 + a.y1) - (b.y0 + b.y1))) {
+    const y = (w.y0 + w.y1) / 2, u = linee[linee.length - 1];
+    if (u && y - u.y <= Math.max(2, (w.y1 - w.y0) * 0.4)) u.ws.push(w); else linee.push({ y, ws: [w] });
+  }
+  for (const l of linee) { l.ws.sort((a, b) => a.x0 - b.x0); l.testo = l.ws.map(w => w.t).join(' '); }
+  return linee;
+}
+
 // Nome del negozio quando non è tra quelli conosciuti: "Store: X", "Thank you for shopping at X", dominio del sito/email.
 export function nomeNegozioSconosciuto(righe, testo, nomeFile = '') {
   const i = righe.findIndex(l => /^(store|negozio|venditore|seller|sold by|venduto da)\s*:?$/i.test(l.trim()));
   if (i >= 0 && righe[i + 1]) { const n = righe[i + 1].replace(/^[^A-Za-z0-9]+/, '').trim(); if (n) return n; }
   let m = testo.match(/(?:store|negozio|seller|sold by|venduto da)\s*:\s*([A-Z][\w&' .-]{2,30})/i)
     || testo.match(/(?:shopping (?:at|on|with)|acquistato su|grazie per aver acquistato (?:su|da))\s+([A-Za-z0-9][\w&' .-]{2,30}?)[!.,\n]/i);
+  if (m) return m[1].trim();
+  // piè di pagina delle fatture: "Nome negozio - Via Roma 1 - 00100 Roma"
+  m = testo.match(/^([A-Z][\w&'. ]{2,30}?) - (?:Via|Viale|V\.le|Piazza|P\.zza|Corso|Largo|Strada)\b/m);
   if (m) return m[1].trim();
   const dom = (testo.match(/@([a-z0-9-]+)\.(?:com|it|eu|net|shop|store|de|fr|co\.uk|jp)/i) && !/gmail|yahoo|hotmail|outlook|icloud|libero/i.test(RegExp.$1) ? RegExp.$1 : null)
     || (testo.match(/(?:www\.)([a-z0-9-]+)\.(?:com|it|eu|net|shop|store)/i) || [])[1];
@@ -406,7 +496,7 @@ function generico({ righe, testo }) {
   }
   const cerca = re => { const m = testo.match(re); return m ? parseNum(m[1]) : null; };
   out.spedizione = cerca(/(?:shipping|spedizione|spese di spedizione|delivery)[^\d\n]*(\d[\d.,]*)/i) || 0;
-  out.totale = cerca(/(?:totale ordine|grand total|total \(tax incl\.\)|totale|total)[^\d\n]*(\d[\d.,]*)\s*(?:€|EUR)?\s*$/im);
+  out.totale = cerca(/(?:totale ordine|grand total|total \(tax incl\.\)|totale|total)(?!\s*(?:prodotti|products|tasse|tax|iva)|[^\n]*e(?:s|x)cl)[^\d\n]*(\d[\d.,]*)\s*(?:€|EUR)?\s*$/im);
   return out;
 }
 
@@ -420,7 +510,7 @@ export function datiKit(d) {
 
 const pulisci = d => String(d || '').replace(/\s*\|\s*/g, ' ').replace(/(\s*,)+/g, ',').replace(/,\s*$/, '').replace(/\s{2,}/g, ' ').trim();
 
-const LETTORI = { dominiox, superhobby, '1001hobbies': hobbies1001, zeonmarket, gundamaker: ecommerce, metalife: ecommerce, zenmarket };
+const LETTORI = { dominiox, superhobby, '1001hobbies': hobbies1001, zeonmarket, gundamaker: ecommerce, metalife: ecommerce, japanworld: prestashop, zenmarket };
 
 // Quanto è credibile una lettura: articoli trovati e conti che tornano.
 function votoLettura(p) {
@@ -445,9 +535,11 @@ export function leggiFattura(doc, { nomeFile = '', oggi = new Date() } = {}) {
   let nomeNegozio = negozio ? negozio.nome : nomeNegozioSconosciuto(righe, testo, nomeFile);
   // Negozio sconosciuto (o lettore specifico fallito): provo la lettura "ricevuta online" e quella "tabella", tengo la migliore.
   if (!parz || !parz.righe.length) {
+    // il modulo PrestaShop ha un'intestazione inconfondibile: se trova articoli, è lui
+    const presta = prova(prestashop);
     const candidati = [prova(ecommerce), prova(generico)].map(c => ({ c, voto: votoLettura(c) }));
     candidati.sort((a, b) => b.voto - a.voto);
-    parz = candidati[0].c;
+    parz = presta.righe.length ? presta : candidati[0].c;
     parz.avvisi = (parz.avvisi || []).filter(a => !/Negozio non riconosciuto/.test(a));
     if (!negozio) parz.avvisi.unshift(nomeNegozio
       ? `Negozio nuovo: "${nomeNegozio}". L'ho letto con il metodo generico, controlla le righe.`
@@ -480,7 +572,7 @@ export function leggiFattura(doc, { nomeFile = '', oggi = new Date() } = {}) {
     stato: parz.stato || 'consegnato',
     arrivo_previsto: parz.arrivo_previsto || null,
     lettura: doc.tipo === 'ocr' ? 'ocr' : 'testo-pdf',
-    note: '',
+    note: parz.note || '',
     avvisi,
   };
   if (parz.dettaglio_dazi) ordine.dettaglio_dazi = parz.dettaglio_dazi;

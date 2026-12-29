@@ -1,7 +1,7 @@
 // Estrazione del testo da una fattura, tutto dentro il browser e senza internet:
 // - PDF con testo  → pdf.js legge direttamente le parole
 // - PDF scansionati, email stampate, foto e screenshot → OCR con tesseract.js
-import { itemsToLines } from './righe-pdf.mjs';
+import { itemsToLines, itemsToPezzi } from './righe-pdf.mjs';
 import { puliziaPerOcr, paginaDaTesseract } from './preprocess.mjs';
 
 const V = '/vendor';
@@ -57,7 +57,7 @@ async function estraiPdf(blob, avanzamento) {
     const tc = await (await doc.getPage(i)).getTextContent();
     const righe = itemsToLines(tc.items);
     caratteri += righe.join('').replace(/\s/g, '').length;
-    pagine.push({ righe });
+    pagine.push({ righe, pezzi: itemsToPezzi(tc.items) });
   }
   // Se il PDF ha abbastanza testo vero lo usiamo, altrimenti è una scansione/stampa: OCR pagina per pagina.
   if (caratteri > 60 * doc.numPages || caratteri > 300) return { tipo: 'pdf-testo', pagine };
